@@ -1,0 +1,23 @@
+title: 'argus: log or shell history rewritten'
+id: 10a6783d-b66a-4c30-a380-a29234ae9676
+status: experimental
+description: 'A log or shell history was edited in place, shrunk, or deleted, rather than appended to or rotated (T1070.002, T1070.003).'
+author: argus contributors
+date: 2026-11-29
+tags:
+  - attack.defense-evasion
+  - attack.t1070.002
+  - attack.t1070.003
+logsource:
+  product: argus
+  service: fim
+detection:
+  selection:
+    event.dataset: argus.drift
+    threat.technique.subtechnique.id:
+      - T1070.002
+      - T1070.003
+  condition: selection
+falsepositives:
+  - 'Log rotation schemes argus does not recognise (copytruncate to an unusual name)'
+level: high

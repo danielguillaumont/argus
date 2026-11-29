@@ -1,0 +1,21 @@
+title: 'argus: baseline or journal tampered with'
+id: fbbe9713-30f9-47fa-8200-128b1a7bf1ca
+status: experimental
+description: 'The sealed baseline, its SSH signature, or the hash-chained journal failed verification. Someone tried to rewrite what argus remembers. Treat the host as compromised.'
+author: argus contributors
+date: 2026-11-29
+tags:
+  - attack.defense-evasion
+  - attack.impact
+  - attack.t1565.001
+logsource:
+  product: argus
+  service: fim
+detection:
+  selection:
+    event.module: argus
+    event.action: baseline-tampered
+  condition: selection
+falsepositives:
+  - 'An operator editing the baseline file by hand'
+level: critical

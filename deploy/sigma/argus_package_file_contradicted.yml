@@ -1,0 +1,25 @@
+title: 'argus: packaged file no longer matches its package'
+id: 6f8deb0d-060b-4f6c-bb0d-29158d3f2319
+status: experimental
+description: 'A file owned by dpkg, rpm or a pip wheel changed and its new content does not match the package manifest, or the manifest itself was rewritten without a version change. This is how a trojaned system binary looks (T1554).'
+author: argus contributors
+date: 2026-11-29
+tags:
+  - attack.persistence
+  - attack.t1554
+logsource:
+  product: argus
+  service: fim
+detection:
+  selection:
+    event.dataset: argus.drift
+    argus.provenance.verdict:
+      - contradicted
+      - forged
+  filter_git:
+    argus.provenance.source: git
+  condition: selection and not filter_git
+falsepositives:
+  - 'A hotfix copied over a packaged binary by hand'
+  - 'Prelink rewriting binaries (rare on current distros)'
+level: critical
