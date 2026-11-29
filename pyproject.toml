@@ -23,7 +23,7 @@ classifiers = [
 argus = "argus.cli:main"
 
 [tool.setuptools]
-packages = ["argus"]
+packages = ["argus", "argus.provenance"]
 
 [tool.setuptools.dynamic]
 version = { attr = "argus.__version__" }

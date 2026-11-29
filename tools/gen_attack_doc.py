@@ -29,6 +29,8 @@ BEHAVIOURAL = [
     ("renamed to an executable extension", "high", ["T1036.008"]),
     ("new hidden file", "medium", ["T1564.001"]),
     ("new ELF / PE / Mach-O binary", "high", ["T1105"]),
+    ("package or wheel file no longer matches its dpkg/rpm/RECORD manifest (provenance)", "critical", ["T1554"]),
+    ("`.pth` file in site-packages that no package installed (provenance)", "high", ["T1546"]),
 ]
 
 

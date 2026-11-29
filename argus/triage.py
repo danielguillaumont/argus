@@ -214,6 +214,9 @@ class Finding:
     reasons: list[str] = field(default_factory=list)
     old_path: str | None = None
     techniques: list[str] = field(default_factory=list)
+    provenance: dict | None = None
+    # Content-signature hits survive a provenance explanation: a web shell in a commit is still a web shell.
+    pinned: list[tuple[str, str, tuple[str, ...]]] = field(default_factory=list, repr=False, compare=False)
 
     def bump(self, severity: str, reason: str, techniques: Sequence[str] = ()) -> None:
         if RANK[severity] > RANK[self.severity]:
@@ -222,6 +225,12 @@ class Finding:
         for t in techniques:
             if t not in self.techniques:
                 self.techniques.append(t)
+
+    def explain(self, reason: str) -> None:
+        """A trusted manifest vouches for this change: drop to the content-signature floor."""
+        self.severity = max((sev for sev, _, _ in self.pinned), key=RANK.__getitem__, default="info")
+        self.techniques = list(dict.fromkeys(t for _, _, ts in self.pinned for t in ts))
+        self.reasons = [reason] + [why for _, why, _ in self.pinned]
 
     @property
     def rank(self) -> int:
@@ -237,6 +246,8 @@ class Finding:
         }
         if self.old_path:
             out["old_path"] = self.old_path
+        if self.provenance:
+            out["provenance"] = self.provenance
         return out
 
 
@@ -247,6 +258,9 @@ def rule_techniques() -> list[str]:
     # Behavioural rules in this module that aren't in the tables above.
     out += ["T1070.006", "T1070.006", "T1070.002", "T1070.003", "T1548.001", "T1548.001", "T1222.002", "T1222.002"]
     out += ["T1036.007", "T1036.007", "T1036.008", "T1564.001", "T1105"]
+    # Provenance rules (argus/provenance): a package or wheel file that no longer matches its manifest,
+    # and a .pth file no package installed.
+    out += ["T1554", "T1546"]
     return out
 
 
@@ -286,6 +300,7 @@ def _check_content(f: Finding, full: Path) -> None:
     for sig in SIGNATURES:
         if sig.pattern.search(head):
             f.bump(sig.severity, f"content matches: {sig.label}", sig.techniques)
+            f.pinned.append((sig.severity, f"content matches: {sig.label}", sig.techniques))
 
 
 def _check_mode(f: Finding, old: int, new: int) -> None:

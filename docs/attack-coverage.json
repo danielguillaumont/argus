@@ -257,6 +257,22 @@
       "showSubtechniques": true
     },
     {
+      "techniqueID": "T1546",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Event Triggered Execution",
+      "enabled": true,
+      "showSubtechniques": false
+    },
+    {
+      "techniqueID": "T1546",
+      "tactic": "privilege-escalation",
+      "score": 1,
+      "comment": "Event Triggered Execution",
+      "enabled": true,
+      "showSubtechniques": false
+    },
+    {
       "techniqueID": "T1546.004",
       "tactic": "persistence",
       "score": 1,
@@ -319,6 +335,14 @@
       "comment": "Abuse Elevation Control Mechanism: Sudo and Sudo Caching",
       "enabled": true,
       "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1554",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Compromise Host Software Binary",
+      "enabled": true,
+      "showSubtechniques": false
     },
     {
       "techniqueID": "T1556.003",

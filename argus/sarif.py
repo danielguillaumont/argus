@@ -49,6 +49,7 @@ def render(findings: Sequence[Finding]) -> dict:
                     "severity": f.severity,
                     "techniques": f.techniques,
                     "tags": [f"attack.{t.lower()}" for t in f.techniques],
+                    **({"provenance": f.provenance} if f.provenance else {}),
                 },
             }
         )
