@@ -168,6 +168,15 @@ class TestLogs(Forensics):
         self.assertEqual(f.severity, "high")
         self.assertIn("rewritten", f.reasons[-1])
 
+    def test_apt_eipp_snapshot_is_low(self):
+        """apt replaces var/log/apt/eipp.log.xz on every run. It was never meant to be appended to."""
+        self.write("var/log/apt/eipp.log.xz", "first run")
+        self.base = snapshot(self.root)
+        self.write("var/log/apt/eipp.log.xz", "second")
+        f = self.findings()["var/log/apt/eipp.log.xz"]
+        self.assertEqual(f.severity, "low")
+        self.assertIn("rewrites on every run", f.reasons[0])
+
     def test_copytruncate_rotation_is_info(self):
         old = (self.root / self.LOG).read_bytes()
         (self.root / "logs/access.log.1").write_bytes(old + b"GET /later\n")

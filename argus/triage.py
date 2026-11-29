@@ -205,6 +205,8 @@ PATH_RULES: tuple[PathRule, ...] = (
 )
 
 _SITE_DIRS = frozenset({"site-packages", "dist-packages"})
+# Files under a log directory that are replaced wholesale by design, not appended to.
+_SNAPSHOT_LOGS = ("var/log/apt/eipp.log.xz",)
 _LOG_NAMES = frozenset({"wtmp", "btmp", "utmp", "lastlog", "auth.log", "secure", "syslog", "messages"})
 _HISTORY_NAMES = frozenset(
     {".bash_history", ".zsh_history", ".python_history", ".sh_history", "ConsoleHost_history.txt"}
@@ -413,6 +415,9 @@ def _log_change(f: Finding, path: str, a: FileRecord, b: FileRecord, new: Snapsh
     what = "shell history" if is_history(path) else "log"
     if b.size >= a.size and _prefix_matches(root / path, a.size, a.sha256):
         f.severity, f.reasons = "info", [f"{what} appended (+{b.size - a.size} bytes), earlier content intact"]
+        return
+    if path.endswith(_SNAPSHOT_LOGS):
+        f.severity, f.reasons = "low", [f"{PurePosixPath(path).name} is a snapshot its tool rewrites on every run"]
         return
     rotated = _rotated_to(path, a, new, root)
     if rotated:
