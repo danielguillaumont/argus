@@ -459,6 +459,19 @@ def cmd_evidence(args: argparse.Namespace) -> int:
     return EXIT_CLEAN
 
 
+def cmd_demo(args: argparse.Namespace) -> int:
+    from . import demo
+
+    tty = sys.stdout.isatty()
+    report = None if args.no_report else Path(args.report).resolve()
+    return demo.run(
+        report,
+        pace=0.0 if args.fast or not tty else 0.6,
+        color=_Style(sys.stdout).on,
+        open_report=args.open,
+    )
+
+
 _UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
@@ -761,6 +774,13 @@ def build_parser() -> argparse.ArgumentParser:
         )
         sp.add_argument("--on-drift", metavar="CMD", help="shell command to run on drift; findings JSON on stdin")
         sp.add_argument("--show-explained", action="store_true", help="also list changes a package or commit explains")
+
+    sp = sub.add_parser("demo", help="watch argus catch a staged break-in, in a throwaway directory (~10 s)")
+    sp.add_argument("--report", default="argus-demo-report.html", help="HTML report path")
+    sp.add_argument("--no-report", action="store_true", help="don't write the HTML report")
+    sp.add_argument("--open", action="store_true", help="open the report in a browser afterwards")
+    sp.add_argument("--fast", action="store_true", help="no pauses between steps")
+    sp.set_defaults(func=cmd_demo)
 
     sp = sub.add_parser("init", help="hash everything and seal a baseline")
     common(sp)
