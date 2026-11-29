@@ -11,10 +11,10 @@ import subprocess
 import sys
 import time
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__, attack, journal, peacock, sarif
+from . import __version__, attack, journal, peacock, realtime, sarif
 from .core import DEFAULT_EYES, DEFAULT_IGNORES, Changes, diff, glance, load_ignore_file, snapshot
 from .provenance import Provenance
 from .seal import ArgusError, SealBroken, load_baseline, load_key, save_baseline
@@ -152,8 +152,16 @@ def _provenance(args: argparse.Namespace, root: Path) -> Provenance | None:
     return Provenance.detect(root, getattr(args, "sysroot", None) or "/")
 
 
+def _created_ns(meta: dict) -> int | None:
+    try:
+        when = datetime.strptime(meta["created"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except (KeyError, ValueError):
+        return None
+    return int(when.timestamp()) * 10**9
+
+
 def _triage(args, root: Path, changes: Changes, baseline, current, meta: dict) -> list[Finding]:
-    findings = triage(changes, baseline, current, root)
+    findings = triage(changes, baseline, current, root, since_ns=_created_ns(meta))
     prov = _provenance(args, root)
     if prov is not None:
         findings = prov.apply(findings, current, meta.get("provenance"))
@@ -200,8 +208,9 @@ def cmd_init(args: argparse.Namespace) -> int:
     _print_errors(errors, s)
     _out(f"{s('1;36', 'argus')}  sealed {_plural(len(records), 'file')} in {time.perf_counter() - t0:.2f}s")
     _out(f"       baseline  {bpath}")
-    if prov:
-        _out(f"       provenance  {', '.join(prov.summary())}")
+    sources = prov.summary(records) if prov else []
+    if sources:
+        _out(f"       provenance  {', '.join(sources)}")
     return EXIT_CLEAN
 
 
@@ -209,7 +218,8 @@ def cmd_scan(args: argparse.Namespace) -> int:
     s = _Style(sys.stdout)
     root, bpath, key, meta, baseline, ignores = _load(args)
     errors: list[tuple[str, str]] = []
-    current = snapshot(root, ignores, eyes=args.eyes, errors=errors)
+    reuse = baseline if getattr(args, "fast", False) else None
+    current = snapshot(root, ignores, eyes=args.eyes, errors=errors, reuse=reuse)
     findings = _triage(args, root, diff(baseline, current), baseline, current, meta)
     payload = _payload(root, meta, len(current), findings, errors)
 
@@ -374,9 +384,17 @@ def cmd_watch(args: argparse.Namespace) -> int:
     s = _Style(sys.stdout)
     root, bpath, key, meta, baseline, ignores = _load(args)
 
-    _out(f"{s('1;36', 'argus')}  watching {root}  (every {args.interval}s, deep scan every {args.deep_every} ticks)")
+    rt, how = realtime.start(root, ignores, args.realtime)
+    prov = _provenance(args, root)
+    if prov is not None:
+        prov.warm()
+    _out(
+        f"{s('1;36', 'argus')}  watching {root}  ({how}, at least every {args.interval}s, "
+        f"deep scan every {args.deep_every} ticks)"
+    )
     reported: set = set()
     last_glance = None
+    current = None
     tick = 0
     try:
         while True:
@@ -387,7 +405,9 @@ def cmd_watch(args: argparse.Namespace) -> int:
                 except SealBroken as exc:
                     _journal(args, bpath, key, "seal_broken", reason=str(exc))
                     raise
-                current = snapshot(root, ignores, eyes=args.eyes)
+                deep = tick % args.deep_every == 0
+                # Between deep scans, files whose size, mtime, ctime and inode haven't moved keep their hash.
+                current = snapshot(root, ignores, eyes=args.eyes, reuse=None if deep else current)
                 changes = diff(baseline, current)
                 keys = changes.keys()
                 fresh, healed = keys - reported, reported - keys
@@ -422,10 +442,16 @@ def cmd_watch(args: argparse.Namespace) -> int:
             tick += 1
             if args.ticks and tick >= args.ticks:
                 return EXIT_DRIFT if reported else EXIT_CLEAN
-            time.sleep(args.interval)
+            if rt is not None:
+                rt.wait(args.interval)
+            else:
+                time.sleep(args.interval)
     except KeyboardInterrupt:
         _out(f"\n{s('1;36', 'argus')}  eyes closed.")
         return EXIT_DRIFT if reported else EXIT_CLEAN
+    finally:
+        if rt is not None:
+            rt.close()
 
 
 # --- wiring ---------------------------------------------------------------
@@ -476,6 +502,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--json", action="store_true", help="machine-readable output")
     sp.add_argument("--report", metavar="FILE.html", help="also write an HTML report")
     sp.add_argument("--sarif", metavar="FILE.sarif", help="also write SARIF 2.1.0 (GitHub code scanning)")
+    sp.add_argument(
+        "--fast",
+        action="store_true",
+        help="don't re-hash files whose size, mtime, ctime and inode are unchanged (POSIX only)",
+    )
     sp.set_defaults(func=cmd_scan)
 
     sp = sub.add_parser("watch", help="keep watching and report drift as it happens")
@@ -484,6 +515,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("-n", "--interval", type=float, default=2.0, help="seconds between looks (default: 2)")
     sp.add_argument("--deep-every", type=int, default=30, help="full re-hash every N ticks (default: 30)")
     sp.add_argument("--ticks", type=int, default=0, help="stop after N ticks (default: 0, run until Ctrl-C)")
+    sp.add_argument(
+        "--realtime",
+        choices=("auto", "on", "off"),
+        default="auto",
+        help="wake on inotify events instead of only polling (Linux; default: auto)",
+    )
     sp.set_defaults(func=cmd_watch)
 
     sp = sub.add_parser("peacock", help="scan and write a self-contained HTML report")

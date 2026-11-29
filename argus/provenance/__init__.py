@@ -82,16 +82,24 @@ class Provenance:
 
     # --- what the baseline remembers -------------------------------------
 
-    def summary(self) -> list[str]:
+    def summary(self, files: Iterable[str] = ()) -> list[str]:
         out = []
         if self.dpkg:
             out.append(f"dpkg ({len(self.dpkg.packages)} packages)")
         if self.rpm:
             out.append("rpm")
-        out.append("pip RECORD")
+        if any("site-packages/" in f or "dist-packages/" in f for f in files):
+            out.append("pip RECORD")
         if self.git:
             out.append(f"git {self.git.owner}")
         return out
+
+    def warm(self) -> None:
+        """Parse the package databases now, so the first real-time alert isn't the slow one."""
+        for pkgdb in (self.dpkg, self.rpm):
+            if pkgdb:
+                pkgdb.state()
+                pkgdb.lookup("")
 
     def _syspath(self, rel: str) -> str | None:
         if self.sysprefix is None:
