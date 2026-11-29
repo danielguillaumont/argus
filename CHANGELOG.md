@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0
+
+- **Baseline format 2** records `ctime_ns` and the inode for every file. Format-1 baselines
+  still load.
+- **Backdated new files:** a file added since the seal whose mtime predates it, while its ctime
+  doesn't, is `high` (T1070.006).
+- **Append-aware logs:** an appended log or shell history is `info`, and so is a rotation
+  (`x.log.1`, `x.log.1.gz`, `x.log-DATE`). A rewritten or shrunk one is `high` (T1070.002 /
+  T1070.003). Content signatures no longer fire on logs.
+- **Real-time watch:** inotify through ctypes on Linux (`--realtime auto|on|off`). A dropped
+  file is reported in about 0.1 s.
+- **Fast mode:** files with unchanged size, mtime, ctime and inode keep their hash between
+  `watch` deep scans and with `scan --fast` (POSIX only).
+- `watch` now notices a ctime change without a deep scan, so a timestomped edit is caught on
+  the next tick.
+- The dpkg database is parsed once per state and cached under a racy-timestamp guard, so
+  provenance costs `watch` milliseconds per wakeup rather than a second.
+
 ## 0.4.0
 
 - **Provenance.** Every change is checked against dpkg, rpm, pip RECORD and git `HEAD`. Changes
