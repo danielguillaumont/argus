@@ -27,3 +27,29 @@ packages = ["argus"]
 
 [tool.setuptools.dynamic]
 version = { attr = "argus.__version__" }
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I", "UP", "S", "SIM"]
+# S101: asserts are fine; S404/S603: argus deliberately runs a few local tools (git, ssh-keygen, dpkg)
+ignore = ["S101", "S404", "S603"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "E501"]
+"examples/**" = ["S"]
+"tools/**" = ["S", "E501"]
+# Long CSS, SVG and regex literals read better unwrapped.
+"argus/peacock.py" = ["E501"]
+"argus/triage.py" = ["E501"]
+
+[tool.coverage.run]
+branch = true
+source = ["argus"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = true

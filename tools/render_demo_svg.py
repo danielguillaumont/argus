@@ -27,8 +27,14 @@ SGR = re.compile(r"\x1b\[([0-9;]*)m")
 def run_demo() -> str:
     env = dict(os.environ, FORCE_COLOR="1", PYTHONIOENCODING="utf-8")
     env.pop("NO_COLOR", None)
-    proc = subprocess.run([sys.executable, str(ROOT / "examples" / "attack_demo.py")], env=env,
-                          capture_output=True, text=True, encoding="utf-8", cwd=str(ROOT))
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "examples" / "attack_demo.py")],
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=str(ROOT),
+    )
     text = proc.stdout
     # Keep the screenshot short and machine-independent: drop temp paths and the report line.
     lines = []
@@ -49,7 +55,7 @@ def spans(line: str):
     pos = 0
     for m in SGR.finditer(line):
         if m.start() > pos:
-            yield line[pos:m.start()], fg, bold, dim, bg
+            yield line[pos : m.start()], fg, bold, dim, bg
         for code in (m.group(1) or "0").split(";"):
             if code in ("", "0"):
                 fg, bold, dim, bg = FG, False, False, None
@@ -68,7 +74,7 @@ def spans(line: str):
 
 def render(text: str) -> str:
     lines = text.split("\n")
-    cols = max(len(SGR.sub("", l)) for l in lines)
+    cols = max(len(SGR.sub("", line)) for line in lines)
     width = int(cols * CHAR_W + PAD * 2)
     height = int(TOP + len(lines) * LINE_H + PAD)
     body = []
@@ -78,13 +84,17 @@ def render(text: str) -> str:
         for chunk, fg, bold, dim, bg in spans(line):
             w = len(chunk) * CHAR_W
             if bg:
-                body.append(f'<rect x="{x:.1f}" y="{y - 14}" width="{w:.1f}" height="{LINE_H - 2}" rx="3" fill="{bg}"/>')
+                body.append(
+                    f'<rect x="{x:.1f}" y="{y - 14}" width="{w:.1f}" height="{LINE_H - 2}" rx="3" fill="{bg}"/>'
+                )
             attrs = f'fill="{fg}"' + (' font-weight="700"' if bold else "") + (' opacity="0.6"' if dim else "")
             if chunk.strip():
                 body.append(f'<text x="{x:.1f}" y="{y}" {attrs} xml:space="preserve">{escape(chunk)}</text>')
             x += w
-    dots = "".join(f'<circle cx="{PAD + 6 + i * 18}" cy="20" r="6" fill="{c}"/>'
-                   for i, c in enumerate(("#ff5f57", "#febc2e", "#28c840")))
+    dots = "".join(
+        f'<circle cx="{PAD + 6 + i * 18}" cy="20" r="6" fill="{c}"/>'
+        for i, c in enumerate(("#ff5f57", "#febc2e", "#28c840"))
+    )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
         f'role="img" aria-label="argus triaging a staged web server compromise">'

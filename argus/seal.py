@@ -8,14 +8,15 @@ before striking. The seal is how Argus notices that it was put to sleep.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
 import os
 import secrets
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, Sequence, Tuple
 
 from .core import FileRecord, Snapshot
 
@@ -56,10 +57,8 @@ def load_key(create: bool = False) -> bytes:
     path.parent.mkdir(parents=True, exist_ok=True)
     key = secrets.token_bytes(32)
     path.write_text(key.hex() + "\n", encoding="ascii")
-    try:
+    with contextlib.suppress(OSError):
         os.chmod(path, 0o600)
-    except OSError:
-        pass
     return key
 
 
@@ -88,7 +87,7 @@ def save_baseline(path: Path, root: Path, records: Snapshot, ignores: Sequence[s
     return payload
 
 
-def load_baseline(path: Path, key: bytes) -> Tuple[dict, Snapshot]:
+def load_baseline(path: Path, key: bytes) -> tuple[dict, Snapshot]:
     """Load and verify a baseline. Raises :class:`SealBroken` on any tampering."""
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -105,5 +104,5 @@ def load_baseline(path: Path, key: bytes) -> Tuple[dict, Snapshot]:
     if doc.get("argus") != FORMAT_VERSION:
         raise ArgusError(f"unsupported baseline format {doc.get('argus')!r}")
 
-    records: Dict[str, FileRecord] = {rel: FileRecord.from_json(r) for rel, r in doc["files"].items()}
+    records: dict[str, FileRecord] = {rel: FileRecord.from_json(r) for rel, r in doc["files"].items()}
     return doc, records

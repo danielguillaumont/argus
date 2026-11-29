@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
 
 from . import __version__, journal, peacock, sarif
 from .core import DEFAULT_EYES, DEFAULT_IGNORES, Changes, diff, glance, load_ignore_file, snapshot
@@ -24,8 +25,13 @@ EXIT_HERMES = 2  # the baseline or journal was tampered with
 EXIT_ERROR = 3
 
 _SEV_STYLE = {"critical": "1;41;97", "high": "1;31", "medium": "33", "low": "36", "info": "2"}
-_KIND_LABEL = {"modified": "~ modified", "added": "+ added   ", "removed": "- removed ",
-               "renamed": "> renamed ", "mode": "% mode    "}
+_KIND_LABEL = {
+    "modified": "~ modified",
+    "added": "+ added   ",
+    "removed": "- removed ",
+    "renamed": "> renamed ",
+    "mode": "% mode    ",
+}
 _GENERIC = {"content changed", "new file", "file removed", "moved, content unchanged"}
 
 
@@ -35,7 +41,7 @@ class _Style:
         # NO_COLOR (no-color.org) wins; FORCE_COLOR turns color on for pipes, CI logs and screenshots.
         self.on = not os.environ.get("NO_COLOR") and (tty or bool(os.environ.get("FORCE_COLOR")))
         if self.on and tty and os.name == "nt":
-            os.system("")  # turns on ANSI escape handling in the Windows console
+            os.system("")  # noqa: S605,S607 -- empty command; turns on ANSI escape handling in the Windows console
 
     def __call__(self, code: str, text: str) -> str:
         return f"\033[{code}m{text}\033[0m" if self.on else text
@@ -49,7 +55,7 @@ def _err(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
 
 
-def _baseline_path(root: Path, explicit: Optional[str]) -> Path:
+def _baseline_path(root: Path, explicit: str | None) -> Path:
     return Path(explicit) if explicit else root / ".argus" / "baseline.json"
 
 
@@ -77,7 +83,7 @@ def _print_findings(findings: Sequence[Finding], s: _Style, prefix: str = "  ") 
                 _out(f"{pad}{s('2', reason)}")
 
 
-def _print_errors(errors: Sequence[Tuple[str, str]], s: _Style) -> None:
+def _print_errors(errors: Sequence[tuple[str, str]], s: _Style) -> None:
     for path, reason in errors:
         _err(f"  {s('2', 'unreadable')}  {path}  ({reason})")
 
@@ -96,12 +102,13 @@ def _digest(findings: Sequence[Finding]) -> str:
     return hashlib.sha256(blob).hexdigest()
 
 
-def _run_hook(cmd: Optional[str], payload: dict) -> None:
+def _run_hook(cmd: str | None, payload: dict) -> None:
     """Pipe the findings as JSON into a user command: a webhook curl, a Slack script, a pager."""
     if not cmd:
         return
     try:
-        proc = subprocess.run(cmd, shell=True, input=json.dumps(payload), text=True, timeout=60)
+        # --on-drift is a command the operator wrote on their own command line, so a shell is the point.
+        proc = subprocess.run(cmd, shell=True, input=json.dumps(payload), text=True, timeout=60)  # noqa: S602
         if proc.returncode:
             _err(f"argus: --on-drift hook exited {proc.returncode}")
     except (OSError, subprocess.SubprocessError) as exc:
@@ -145,7 +152,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         raise ArgusError(f"baseline already exists at {bpath} (use --force to reseal, or `argus accept`)")
     ignores = list(DEFAULT_IGNORES) + load_ignore_file(root) + list(args.ignore or [])
     key = load_key(create=True)
-    errors: List[Tuple[str, str]] = []
+    errors: list[tuple[str, str]] = []
     t0 = time.perf_counter()
     records = snapshot(root, ignores, eyes=args.eyes, errors=errors)
     save_baseline(bpath, root, records, ignores, key)
@@ -159,13 +166,21 @@ def cmd_init(args: argparse.Namespace) -> int:
 def cmd_scan(args: argparse.Namespace) -> int:
     s = _Style(sys.stdout)
     root, bpath, key, meta, baseline, ignores = _load(args)
-    errors: List[Tuple[str, str]] = []
+    errors: list[tuple[str, str]] = []
     current = snapshot(root, ignores, eyes=args.eyes, errors=errors)
     findings = triage(diff(baseline, current), baseline, current, root)
     payload = _payload(root, meta, len(current), findings, errors)
 
-    _journal(args, bpath, key, "scan", files=len(current), changes=len(findings), worst=worst(findings),
-             digest=_digest(findings))
+    _journal(
+        args,
+        bpath,
+        key,
+        "scan",
+        files=len(current),
+        changes=len(findings),
+        worst=worst(findings),
+        digest=_digest(findings),
+    )
 
     if args.json:
         _out(json.dumps(payload, indent=2))
@@ -180,8 +195,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
             _out(f"       {s('1;32', 'all eyes open. no drift.')}")
 
     if getattr(args, "report", None):
-        Path(args.report).write_text(peacock.render(str(root), findings, len(current), meta["created"], errors),
-                                     encoding="utf-8")
+        Path(args.report).write_text(
+            peacock.render(str(root), findings, len(current), meta["created"], errors), encoding="utf-8"
+        )
         if not args.json:
             _out(f"       report    {args.report}")
 
@@ -202,17 +218,15 @@ def cmd_peacock(args: argparse.Namespace) -> int:
     return cmd_scan(args)
 
 
-def _candidates(raw: str, root: Path) -> List[str]:
+def _candidates(raw: str, root: Path) -> list[str]:
     """Ways to read a user-supplied path: relative to the watched root first, then from the cwd."""
     rel = raw.replace("\\", "/")
     while rel.startswith("./"):
         rel = rel[2:]
     out = [rel]
     p = Path(raw)
-    try:
+    with contextlib.suppress(ValueError, OSError):
         out.append((p if p.is_absolute() else Path.cwd() / p).resolve().relative_to(root).as_posix())
-    except (ValueError, OSError):
-        pass
     return out
 
 
@@ -263,7 +277,7 @@ def cmd_log(args: argparse.Namespace) -> int:
     root = _root(args.path)
     bpath = _baseline_path(root, args.baseline)
     entries, problem = journal.verify(journal.journal_path(bpath), load_key())
-    for e in entries[-args.limit:] if args.limit else entries:
+    for e in entries[-args.limit :] if args.limit else entries:
         detail = ""
         if e["event"] in ("scan", "watch"):
             w = e.get("worst")
@@ -320,8 +334,16 @@ def cmd_watch(args: argparse.Namespace) -> int:
                     )
                     findings = triage(only, baseline, current, root)
                     _print_findings(findings, s, prefix=f"{stamp}  ")
-                    _journal(args, bpath, key, "watch", files=len(current), changes=len(findings),
-                             worst=worst(findings), digest=_digest(findings))
+                    _journal(
+                        args,
+                        bpath,
+                        key,
+                        "watch",
+                        files=len(current),
+                        changes=len(findings),
+                        worst=worst(findings),
+                        digest=_digest(findings),
+                    )
                     if at_least(findings, args.fail_on):
                         _run_hook(args.on_drift, _payload(root, meta, len(current), findings, []))
                 if healed:
@@ -354,14 +376,20 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("-b", "--baseline", help="baseline file (default: <path>/.argus/baseline.json)")
         if ignore:
             sp.add_argument("-i", "--ignore", action="append", metavar="GLOB", help="extra ignore pattern (repeatable)")
-            sp.add_argument("-e", "--eyes", type=int, default=DEFAULT_EYES,
-                            help=f"parallel hashers (default: {DEFAULT_EYES})")
+            sp.add_argument(
+                "-e", "--eyes", type=int, default=DEFAULT_EYES, help=f"parallel hashers (default: {DEFAULT_EYES})"
+            )
             sp.add_argument("--no-journal", action="store_true", help="don't record this run in the journal")
 
     def alerting(sp: argparse.ArgumentParser) -> None:
-        sp.add_argument("--fail-on", choices=SEVERITIES, default="info", metavar="SEVERITY",
-                        help="exit 1 / fire hooks only at or above this severity: " + ", ".join(SEVERITIES))
-        sp.add_argument("--on-drift", metavar="CMD", help="shell command to run on drift; findings JSON arrives on stdin")
+        sp.add_argument(
+            "--fail-on",
+            choices=SEVERITIES,
+            default="info",
+            metavar="SEVERITY",
+            help="exit 1 / fire hooks only at or above this severity: " + ", ".join(SEVERITIES),
+        )
+        sp.add_argument("--on-drift", metavar="CMD", help="shell command to run on drift; findings JSON on stdin")
 
     sp = sub.add_parser("init", help="hash everything and seal a baseline")
     common(sp)
@@ -407,11 +435,9 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
-    try:
-        sys.stdout.reconfigure(errors="replace")  # type: ignore[attr-defined]
-    except (AttributeError, ValueError):
-        pass
+def main(argv: Sequence[str] | None = None) -> int:
+    with contextlib.suppress(AttributeError, ValueError):
+        sys.stdout.reconfigure(errors="replace")  # type: ignore[union-attr]
     args = build_parser().parse_args(argv)
     s = _Style(sys.stderr)
     try:

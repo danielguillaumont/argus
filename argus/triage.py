@@ -17,33 +17,55 @@ from __future__ import annotations
 import fnmatch
 import re
 import stat
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import List, Optional, Sequence, Tuple
 
 from .core import Changes, Snapshot
 
-SEVERITIES: Tuple[str, ...] = ("info", "low", "medium", "high", "critical")
+SEVERITIES: tuple[str, ...] = ("info", "low", "medium", "high", "critical")
 RANK = {name: i for i, name in enumerate(SEVERITIES)}
 
 _SCAN_BYTES = 512 * 1024
 
 # (label, severity, pattern) — matched against the first 512 KiB of added/modified files.
-SIGNATURES: Sequence[Tuple[str, str, "re.Pattern[bytes]"]] = [
-    ("PHP eval of an encoded payload", "critical",
-     re.compile(rb"eval\s*\(\s*(?:base64_decode|gzinflate|gzuncompress|str_rot13|rawurldecode)\s*\(", re.I)),
-    ("command execution from request input", "critical",
-     re.compile(rb"(?:system|shell_exec|passthru|exec|popen|proc_open|assert)\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE|SERVER)", re.I)),
-    ("JSP/ASPX command shell", "critical",
-     re.compile(rb"Runtime\.getRuntime\(\)\.exec\(\s*request\.getParameter|Process\.Start\(\s*Request\b", re.I)),
+SIGNATURES: Sequence[tuple[str, str, re.Pattern[bytes]]] = [
+    (
+        "PHP eval of an encoded payload",
+        "critical",
+        re.compile(rb"eval\s*\(\s*(?:base64_decode|gzinflate|gzuncompress|str_rot13|rawurldecode)\s*\(", re.I),
+    ),
+    (
+        "command execution from request input",
+        "critical",
+        re.compile(
+            rb"(?:system|shell_exec|passthru|exec|popen|proc_open|assert)\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE|SERVER)",
+            re.I,
+        ),
+    ),
+    (
+        "JSP/ASPX command shell",
+        "critical",
+        re.compile(rb"Runtime\.getRuntime\(\)\.exec\(\s*request\.getParameter|Process\.Start\(\s*Request\b", re.I),
+    ),
     ("bash /dev/tcp reverse shell", "critical", re.compile(rb"/dev/(?:tcp|udp)/[\w.\-]+/\d+")),
     ("netcat shell", "critical", re.compile(rb"\b(?:nc|ncat|netcat)\b[^\n]{0,60}\s-[ec]\s")),
     ("python pty shell", "critical", re.compile(rb"pty\.spawn\(\s*['\"]/bin/(?:ba|z)?sh")),
-    ("PowerShell download cradle", "critical",
-     re.compile(rb"(?:IEX|Invoke-Expression)[\s(]+New-Object\s+(?:System\.)?Net\.WebClient", re.I)),
-    ("encoded PowerShell command", "high",
-     re.compile(rb"powershell(?:\.exe)?\b[^\n]{0,80}\s-e(?:nc|ncodedcommand)?\s+[A-Za-z0-9+/=]{40,}", re.I)),
-    ("pipes a download straight into a shell", "high", re.compile(rb"(?:curl|wget)\s[^\n|]{0,200}\|\s*(?:sudo\s+)?(?:ba|z)?sh\b")),
+    (
+        "PowerShell download cradle",
+        "critical",
+        re.compile(rb"(?:IEX|Invoke-Expression)[\s(]+New-Object\s+(?:System\.)?Net\.WebClient", re.I),
+    ),
+    (
+        "encoded PowerShell command",
+        "high",
+        re.compile(rb"powershell(?:\.exe)?\b[^\n]{0,80}\s-e(?:nc|ncodedcommand)?\s+[A-Za-z0-9+/=]{40,}", re.I),
+    ),
+    (
+        "pipes a download straight into a shell",
+        "high",
+        re.compile(rb"(?:curl|wget)\s[^\n|]{0,200}\|\s*(?:sudo\s+)?(?:ba|z)?sh\b"),
+    ),
     ("crypto-miner pool URL", "high", re.compile(rb"stratum\+(?:tcp|ssl)://", re.I)),
 ]
 
@@ -54,21 +76,109 @@ _BINARY_MAGIC = (
     (b"\xfe\xed\xfa\xcf", "Mach-O"),
 )
 
-_EXEC_EXT = {"php", "php3", "php4", "php5", "php7", "phtml", "phar", "jsp", "jspx", "asp", "aspx", "ashx",
-             "cgi", "pl", "py", "sh", "bash", "ps1", "psm1", "bat", "cmd", "exe", "dll", "scr", "so", "vbs", "hta"}
-_BAIT_EXT = {"jpg", "jpeg", "png", "gif", "bmp", "ico", "webp", "svg", "pdf", "txt", "doc", "docx",
-             "xls", "xlsx", "csv", "zip", "mp3", "mp4"}
+_EXEC_EXT = {
+    "php",
+    "php3",
+    "php4",
+    "php5",
+    "php7",
+    "phtml",
+    "phar",
+    "jsp",
+    "jspx",
+    "asp",
+    "aspx",
+    "ashx",
+    "cgi",
+    "pl",
+    "py",
+    "sh",
+    "bash",
+    "ps1",
+    "psm1",
+    "bat",
+    "cmd",
+    "exe",
+    "dll",
+    "scr",
+    "so",
+    "vbs",
+    "hta",
+}
+_BAIT_EXT = {
+    "jpg",
+    "jpeg",
+    "png",
+    "gif",
+    "bmp",
+    "ico",
+    "webp",
+    "svg",
+    "pdf",
+    "txt",
+    "doc",
+    "docx",
+    "xls",
+    "xlsx",
+    "csv",
+    "zip",
+    "mp3",
+    "mp4",
+}
 
-_SENSITIVE_NAMES = {"authorized_keys", "authorized_keys2", "known_hosts", ".bashrc", ".bash_profile",
-                    ".bash_login", ".profile", ".zshrc", ".zprofile", "sudoers", "passwd", "shadow", "group",
-                    "crontab", ".htaccess", ".user.ini", "web.config", "ld.so.preload", "rc.local",
-                    "hosts", "pam.conf", "sshd_config"}
-_SENSITIVE_GLOBS = ("*/.ssh/*", ".ssh/*", "*cron*/*", "*sudoers.d/*", "*systemd/*", "*.service", "*.timer",
-                    "*pam.d/*", "*init.d/*", "*LaunchAgents/*", "*LaunchDaemons/*",
-                    "*Start Menu/Programs/Startup/*")
+_SENSITIVE_NAMES = {
+    "authorized_keys",
+    "authorized_keys2",
+    "known_hosts",
+    ".bashrc",
+    ".bash_profile",
+    ".bash_login",
+    ".profile",
+    ".zshrc",
+    ".zprofile",
+    "sudoers",
+    "passwd",
+    "shadow",
+    "group",
+    "crontab",
+    ".htaccess",
+    ".user.ini",
+    "web.config",
+    "ld.so.preload",
+    "rc.local",
+    "hosts",
+    "pam.conf",
+    "sshd_config",
+}
+_SENSITIVE_GLOBS = (
+    "*/.ssh/*",
+    ".ssh/*",
+    "*cron*/*",
+    "*sudoers.d/*",
+    "*systemd/*",
+    "*.service",
+    "*.timer",
+    "*pam.d/*",
+    "*init.d/*",
+    "*LaunchAgents/*",
+    "*LaunchDaemons/*",
+    "*Start Menu/Programs/Startup/*",
+)
 
-_LOG_NAMES = {"wtmp", "btmp", "utmp", "lastlog", "auth.log", "secure", "syslog", "messages",
-              ".bash_history", ".zsh_history", ".python_history", "ConsoleHost_history.txt"}
+_LOG_NAMES = {
+    "wtmp",
+    "btmp",
+    "utmp",
+    "lastlog",
+    "auth.log",
+    "secure",
+    "syslog",
+    "messages",
+    ".bash_history",
+    ".zsh_history",
+    ".python_history",
+    "ConsoleHost_history.txt",
+}
 
 
 @dataclass
@@ -76,8 +186,8 @@ class Finding:
     kind: str  # added | removed | modified | renamed | mode
     path: str
     severity: str = "info"
-    reasons: List[str] = field(default_factory=list)
-    old_path: Optional[str] = None
+    reasons: list[str] = field(default_factory=list)
+    old_path: str | None = None
 
     def bump(self, severity: str, reason: str) -> None:
         if RANK[severity] > RANK[self.severity]:
@@ -95,7 +205,7 @@ class Finding:
         return out
 
 
-def _exts(path: str) -> List[str]:
+def _exts(path: str) -> list[str]:
     name = PurePosixPath(path).name.lower().lstrip(".")
     return name.split(".")[1:]
 
@@ -146,10 +256,10 @@ def _is_log(path: str) -> bool:
     return p.name in _LOG_NAMES or p.suffix == ".log" or "log" in p.parts or "logs" in p.parts
 
 
-def triage(changes: Changes, old: Snapshot, new: Snapshot, root: Path) -> List[Finding]:
+def triage(changes: Changes, old: Snapshot, new: Snapshot, root: Path) -> list[Finding]:
     """Turn a diff into findings, sorted most severe first."""
     root = Path(root)
-    findings: List[Finding] = []
+    findings: list[Finding] = []
 
     for path in changes.modified:
         f = Finding("modified", path, "medium", ["content changed"])
@@ -197,9 +307,9 @@ def triage(changes: Changes, old: Snapshot, new: Snapshot, root: Path) -> List[F
     return findings
 
 
-def worst(findings: Sequence[Finding]) -> Optional[str]:
+def worst(findings: Sequence[Finding]) -> str | None:
     return max(findings, key=lambda f: f.rank).severity if findings else None
 
 
-def at_least(findings: Sequence[Finding], severity: str) -> List[Finding]:
+def at_least(findings: Sequence[Finding], severity: str) -> list[Finding]:
     return [f for f in findings if f.rank >= RANK[severity]]

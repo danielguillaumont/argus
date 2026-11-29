@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Sequence
+from collections.abc import Sequence
 
 from . import __version__
 from .triage import Finding
@@ -19,42 +19,50 @@ _RULES = {
 }
 
 
-def render(findings: Sequence[Finding]) -> Dict:
-    rules: List[Dict] = []
-    index: Dict[str, int] = {}
-    results: List[Dict] = []
+def render(findings: Sequence[Finding]) -> dict:
+    rules: list[dict] = []
+    index: dict[str, int] = {}
+    results: list[dict] = []
 
     for f in findings:
         rule_id = f"argus/{f.kind}/{f.severity}"
         if rule_id not in index:
             index[rule_id] = len(rules)
-            rules.append({
-                "id": rule_id,
-                "name": f"{f.severity.title()}{f.kind.title()}File",
-                "shortDescription": {"text": f"{f.severity} drift: {_RULES[f.kind]}"},
-                "defaultConfiguration": {"level": _LEVEL[f.severity]},
-                "properties": {"security-severity": _SCORE[f.severity], "tags": ["security", "integrity"]},
-            })
+            rules.append(
+                {
+                    "id": rule_id,
+                    "name": f"{f.severity.title()}{f.kind.title()}File",
+                    "shortDescription": {"text": f"{f.severity} drift: {_RULES[f.kind]}"},
+                    "defaultConfiguration": {"level": _LEVEL[f.severity]},
+                    "properties": {"security-severity": _SCORE[f.severity], "tags": ["security", "integrity"]},
+                }
+            )
         moved = f" (was {f.old_path})" if f.old_path else ""
-        results.append({
-            "ruleId": rule_id,
-            "ruleIndex": index[rule_id],
-            "level": _LEVEL[f.severity],
-            "message": {"text": f"{f.kind}{moved}: " + "; ".join(f.reasons)},
-            "locations": [{"physicalLocation": {"artifactLocation": {"uri": f.path, "uriBaseId": "%SRCROOT%"}}}],
-            "properties": {"severity": f.severity},
-        })
+        results.append(
+            {
+                "ruleId": rule_id,
+                "ruleIndex": index[rule_id],
+                "level": _LEVEL[f.severity],
+                "message": {"text": f"{f.kind}{moved}: " + "; ".join(f.reasons)},
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": f.path, "uriBaseId": "%SRCROOT%"}}}],
+                "properties": {"severity": f.severity},
+            }
+        )
 
     return {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
-        "runs": [{
-            "tool": {"driver": {
-                "name": "argus",
-                "version": __version__,
-                "informationUri": "https://github.com/danielguillaumont/argus",
-                "rules": rules,
-            }},
-            "results": results,
-        }],
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "argus",
+                        "version": __version__,
+                        "informationUri": "https://github.com/danielguillaumont/argus",
+                        "rules": rules,
+                    }
+                },
+                "results": results,
+            }
+        ],
     }

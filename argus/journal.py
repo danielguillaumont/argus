@@ -11,10 +11,10 @@ of the file. Ship entries somewhere else (``--on-drift``) if that matters.
 
 from __future__ import annotations
 
+import contextlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional, Tuple
 
 from .seal import sign
 
@@ -29,36 +29,38 @@ def _last_mac(path: Path) -> str:
     if not path.exists():
         return GENESIS
     last = GENESIS
-    with open(path, "r", encoding="utf-8") as fh:
+    with open(path, encoding="utf-8") as fh:
         for line in fh:
             line = line.strip()
             if line:
-                try:
+                with contextlib.suppress(ValueError):
                     last = json.loads(line).get("mac", last)
-                except ValueError:
-                    pass
     return last
 
 
 def append(path: Path, key: bytes, event: str, **fields) -> dict:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    entry = {"ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "event": event, **fields,
-             "prev": _last_mac(path)}
+    entry = {
+        "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "event": event,
+        **fields,
+        "prev": _last_mac(path),
+    }
     entry["mac"] = sign(entry, key)
     with open(path, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(entry, sort_keys=True, separators=(",", ":")) + "\n")
     return entry
 
 
-def verify(path: Path, key: bytes) -> Tuple[List[dict], Optional[str]]:
+def verify(path: Path, key: bytes) -> tuple[list[dict], str | None]:
     """Return ``(entries, problem)``. ``problem`` is None when the chain is intact."""
     path = Path(path)
     if not path.exists():
         return [], None
-    entries: List[dict] = []
+    entries: list[dict] = []
     prev = GENESIS
-    with open(path, "r", encoding="utf-8") as fh:
+    with open(path, encoding="utf-8") as fh:
         for lineno, line in enumerate(fh, 1):
             if not line.strip():
                 continue

@@ -6,12 +6,12 @@ import fnmatch
 import hashlib
 import os
 import stat
+from collections.abc import Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
-DEFAULT_IGNORES: Tuple[str, ...] = (
+DEFAULT_IGNORES: tuple[str, ...] = (
     ".git",
     ".hg",
     ".svn",
@@ -41,22 +41,22 @@ class FileRecord:
         return {"sha256": self.sha256, "size": self.size, "mode": self.mode, "mtime_ns": self.mtime_ns}
 
     @classmethod
-    def from_json(cls, data: dict) -> "FileRecord":
+    def from_json(cls, data: dict) -> FileRecord:
         return cls(data["sha256"], int(data["size"]), int(data["mode"]), int(data["mtime_ns"]))
 
 
-Snapshot = Dict[str, FileRecord]
+Snapshot = dict[str, FileRecord]
 
 
 @dataclass
 class Changes:
     """The difference between what Argus saw and what it sees now."""
 
-    added: List[str] = field(default_factory=list)
-    removed: List[str] = field(default_factory=list)
-    modified: List[str] = field(default_factory=list)
-    mode_changed: List[Tuple[str, int, int]] = field(default_factory=list)
-    renamed: List[Tuple[str, str]] = field(default_factory=list)
+    added: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
+    modified: list[str] = field(default_factory=list)
+    mode_changed: list[tuple[str, int, int]] = field(default_factory=list)
+    renamed: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def total(self) -> int:
@@ -88,7 +88,7 @@ class Changes:
 IGNORE_FILE = ".argusignore"
 
 
-def load_ignore_file(root: Path) -> List[str]:
+def load_ignore_file(root: Path) -> list[str]:
     """Read ``<root>/.argusignore``: one glob per line, ``#`` starts a comment.
 
     This is only read when a baseline is *sealed*. Scans use the patterns stored
@@ -123,7 +123,7 @@ def is_ignored(rel: str, patterns: Iterable[str]) -> bool:
     return False
 
 
-def iter_files(root: Path, ignores: Sequence[str]) -> Iterator[Tuple[str, Path]]:
+def iter_files(root: Path, ignores: Sequence[str]) -> Iterator[tuple[str, Path]]:
     """Yield ``(relative_posix_path, absolute_path)`` for every watched file, sorted."""
     root = Path(root)
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
@@ -169,7 +169,7 @@ def snapshot(
     root: Path,
     ignores: Sequence[str] = DEFAULT_IGNORES,
     eyes: int = DEFAULT_EYES,
-    errors: Optional[List[Tuple[str, str]]] = None,
+    errors: list[tuple[str, str]] | None = None,
 ) -> Snapshot:
     """Hash every watched file under ``root`` using ``eyes`` parallel workers.
 
@@ -178,7 +178,7 @@ def snapshot(
     """
     files = list(iter_files(root, ignores))
 
-    def work(item: Tuple[str, Path]):
+    def work(item: tuple[str, Path]):
         rel, full = item
         try:
             return rel, _record(full), None
@@ -195,7 +195,7 @@ def snapshot(
     return result
 
 
-def glance(root: Path, ignores: Sequence[str] = DEFAULT_IGNORES) -> Dict[str, Tuple[int, int, int]]:
+def glance(root: Path, ignores: Sequence[str] = DEFAULT_IGNORES) -> dict[str, tuple[int, int, int]]:
     """Cheap stat-only look: ``{path: (size, mode, mtime_ns)}``. No hashing."""
     out = {}
     for rel, full in iter_files(root, ignores):
@@ -222,7 +222,7 @@ def diff(old: Snapshot, new: Snapshot) -> Changes:
     gone = sorted(old_keys - new_keys)
     born = sorted(new_keys - old_keys)
 
-    by_hash: Dict[str, List[str]] = {}
+    by_hash: dict[str, list[str]] = {}
     for path in gone:
         by_hash.setdefault(old[path].sha256, []).append(path)
 
