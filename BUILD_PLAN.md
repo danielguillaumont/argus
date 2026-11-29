@@ -53,11 +53,41 @@ on 6 and 7 so people can see it.
 
 ---
 
+## 1b. The market (researched 2026-11-29)
+
+| | Tamper-evident baseline | Severity triage | Timestomp | Content signatures | Who-did-it | Real-time | Package-aware | SARIF / CI | Zero-dep install |
+|---|---|---|---|---|---|---|---|---|---|
+| **argus 0.3** | ✅ HMAC + chain | ✅ | partial | ✅ | ❌ | polling | ❌ | ✅ | ✅ |
+| AIDE 0.19 | ❌ (signing removed in 0.17) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Tripwire OSS | ✅ site/local keys | per-rule | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ (dormant since 2018) |
+| Samhain | ✅ PGP | partial | ? | ❌ | ? | ? | ❌ | ❌ | ❌ |
+| Wazuh FIM | ❌ (agent SQLite, no documented protection) | rule levels | ❌ | via YARA/VT | ✅ whodata | ✅ | ❌ (ignore rules) | ❌ | ❌ |
+| osquery / Auditbeat | ❌ | ❌ | ❌ | partial | partial | ✅ | ❌ | ❌ | ❌ |
+| Defender / FileVantage / Qualys | vendor-held | ✅ | ? | ✅ | ✅ | ✅ | Qualys partial | ❌ | ❌ (paid agents) |
+
+**What nobody does, and argus will own:**
+1. **Published detection and false-positive numbers.** No FIM publishes them.
+2. **Patch day with zero alerts.** Package-update noise is the oldest open complaint in this
+   space (OSSEC lists in 2008, Wazuh forums, the AIDE Ubuntu spec). debsums and `rpm -Va` verify
+   packages but aren't FIMs, and they trust a package database that root can rewrite.
+3. **Append-aware log integrity** (PCI DSS 10.3.4: alert on altered logs, not on appended
+   entries). No open-source FIM markets it.
+4. **Honest tamper evidence:** off-host anchoring, plus a dead-man's switch (PCI DSS 10.7.2:
+   detect when the FIM itself stops).
+5. **FIM as a CI gate:** argus is the only FIM that emits SARIF.
+
+Mandated by: PCI DSS 4.0.1 11.5.2, 10.3.4, 10.7.2 · NIST SP 800-53r5 SI-7 (1)(2)(6)(8),
+AU-9(3) · SOC 2 CC7.1 · HIPAA 164.312(c)(2) · CIS Benchmarks "ensure AIDE is installed".
+
+---
+
 ## 2. Feature candidates: good cop / bad cop
 
 | Feature | Good cop | Bad cop | Verdict |
 |---|---|---|---|
 | **Provenance layer**: check each changed file against the package manager (dpkg md5sums, rpm), Python `RECORD` files and git | Kills the #1 FIM complaint. "Explained by `nginx` 1.24 → 1.26" vs "**`/usr/bin/ls` no longer matches its package**" (a rootkit). Nobody in open source does this inside the FIM | dpkg uses MD5 (weak, but it's an *explanation*, not the seal). rpm can't be tested on Windows or macOS | ✅ **Build.** Provenance can only *lower* severity when the new content matches a trusted manifest, and it *raises* severity when a package-owned file stops matching. Triage signatures still run on explained files |
+| **Append-aware log integrity**: hash the old length of each log; growth that keeps the old bytes is `info`, a rewrite or truncation is `high` | PCI DSS 10.3.4 asks for exactly this. Turns log files from FIM noise into a control | Rotated logs look like truncation | ✅ **Build.** Rotation (`x.log` → `x.log.1` with the old prefix intact) is recognised and explained |
+| **Package-database cross-check**: a dpkg manifest only explains a change if the manifest itself is unchanged since baseline, or changed together with a version bump | Stops root from "explaining" a trojan by editing `md5sums` | More state in the baseline | ✅ **Build** as part of the provenance layer |
 | **MITRE ATT&CK mapping** + Navigator layer export | Speaks SOC. Every finding gets a technique ID (T1505.003, T1070.006, T1098.004…). The coverage map is a strong visual | Mapping can be over-claimed | ✅ **Build.** Map only where the technique is unambiguous, and list mappings in a doc table |
 | **Forensic timestamps** (record ctime; flag new files with backdated mtime) | Closes the `touch -r` gap with a signal the attacker can't fake from userspace. Good forensic talking point (MACB) | `tar`/`cp -p` also produce mtime < ctime | ✅ **Build.** Fires only for files *added after the baseline* whose mtime predates the baseline. Archive extraction is explained by provenance when it comes from a package |
 | **Real-time on Linux** via inotify (ctypes, still zero dependencies) | Drop-a-shell → alert in under a second, measurable. Polling stays as the fallback | inotify needs one watch per directory and has limits. No attribution | ✅ **Build.** Events are *hints* that trigger a targeted re-hash; the deep scan stays the source of truth |
@@ -104,6 +134,9 @@ ruff lint and format, a branch-coverage gate (85%), the full OS matrix, and this
   file `critical` ("`usr/bin/ls` no longer matches package coreutils"), and a git-tracked file
   `high`. Changed package conffiles are `medium` ("admin-edited config").
 - New `.pth` files in site-packages are flagged `high` (they run code at interpreter start).
+- **Package-database cross-check:** the baseline records each dpkg package's version and a hash
+  of its `md5sums`. A manifest that changed with no version bump is itself a `critical`
+  finding, and can't explain anything.
 - Provenance is on by default when the sources exist, and `--no-provenance` turns it off.
 - **AC:** tests with synthetic dpkg/RECORD/git fixtures cover each verdict. A Docker/CI test on
   real Ubuntu installs a package after a baseline: the files come out `explained`, while a
@@ -113,6 +146,10 @@ ruff lint and format, a branch-coverage gate (85%), the full OS matrix, and this
 - Record `ctime_ns` (and inode) in the baseline (format v2, still reading v1).
 - New rule: a file added after the baseline whose mtime predates the baseline, but whose ctime
   is after it, is a **backdated new file** (`high`, T1070.006).
+- **Append-aware logs:** for files under `log/`/`logs/` or named `*.log`, the baseline keeps a
+  hash of the content. If the file grew and its first *old-size* bytes hash the same, it's
+  `info` ("appended"). A changed prefix or a truncation is `high` (T1070.002), unless a rotation
+  explains it (the old content now lives in `name.1` or `name.1.gz`'s neighbour).
 - Fast mode: skip re-hashing when size, mtime, ctime and inode are all unchanged (ctime can't
   be set from userspace), with a full deep scan every N ticks.
 - `watch` on Linux uses inotify through ctypes for sub-second detection and falls back to
@@ -125,6 +162,8 @@ ruff lint and format, a branch-coverage gate (85%), the full OS matrix, and this
   `ssh-keygen -Y sign -n argus-baseline`. `scan` and `verify` take `--allowed-signers FILE`
   and refuse a baseline whose signature doesn't verify (exit 2). The private key never needs
   to be on the watched host: you can sign on a laptop and copy the baseline over.
+- **Dead-man's switch:** `argus heartbeat --max-age 1h` exits non-zero (and fires
+  `--on-drift`) when the journal's last scan is older than the limit, covering PCI DSS 10.7.2.
 - `argus witness` prints or posts the journal's chain head, so an external store can later
   prove the journal wasn't truncated. `verify --witness HEAD` checks it.
 - An ADR explains HMAC vs SSH signatures, and why argus doesn't roll its own crypto.
@@ -136,6 +175,9 @@ ruff lint and format, a branch-coverage gate (85%), the full OS matrix, and this
 - `bench/`: a scenario corpus (inert attacks and benign churn), a runner, and metrics:
   detection rate, false-positive rate at `high`, **attack rank** (how far down the output the
   attack is), time to detect, and scan throughput.
+- **False-positive stress test:** run the content signatures over every file in a real
+  WordPress release (downloaded in CI; it legitimately uses `base64_decode` and friends) and
+  report the false-positive count.
 - **Head-to-head on real Ubuntu** (CI job and Docker script): baseline, then `apt install` or
   upgrade a real package, plant one inert web shell, one timestomped binary and one SSH key
   among the churn, and run **AIDE (stock config)** and **argus** on the same tree.
@@ -149,8 +191,8 @@ ruff lint and format, a branch-coverage gate (85%), the full OS matrix, and this
 - `deploy/sigma/`: rules for critical drift, contradicted provenance, seal broken and
   backdated files.
 - `argus evidence OUT.zip`: baseline, signature, journal, the latest HTML/SARIF/JSON report,
-  a `VERIFY.md` with exact commands, and `controls.md` mapping to PCI DSS 4.0 11.5.2,
-  NIST SP 800-53 SI-7, and CIS Controls v8.
+  a `VERIFY.md` with exact commands, and `controls.md` mapping to PCI DSS 4.0.1 11.5.2 / 10.3.4 /
+  10.7.2, NIST SP 800-53r5 SI-7 (1)(2)(6)(8) and AU-9(3), SOC 2 CC7.1 and HIPAA 164.312(c)(2).
 - **AC:** ECS output validates required fields. The evidence pack round-trips (`argus verify`
   works on the extracted pack).
 
