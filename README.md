@@ -217,7 +217,9 @@ python -m argus --help
 | `argus peacock [PATH]` | scan and write a self-contained HTML report you can filter by severity |
 | `argus accept [PATH] FILE...` | approve specific changes into the baseline, so you don't have to reseal everything |
 | `argus verify [PATH]` | check the seal, the SSH signature (`--allowed-signers`), the journal chain, and a witness (`--witness`) |
+| `argus verify --evidence PACK.zip` | check an evidence pack: manifest, MAC, signatures, seal and journal |
 | `argus log [PATH]` | show the scan history and verify its chain |
+| `argus evidence [PATH] -o PACK.zip` | verify, scan, and bundle an auditor's evidence pack |
 | `argus sign [PATH] --sign-key KEY` | SSH-sign an existing baseline (do it on your laptop) |
 | `argus heartbeat [PATH] --max-age 1h` | fail if no scan has been journaled within the limit |
 | `argus witness [PATH]` | print (or `--post`) the journal head for safekeeping off the box |
@@ -317,6 +319,35 @@ Fail a pipeline if anything touches your build output after it was produced:
 
 The action exposes `outputs.worst` and writes `argus-report.html` (ready to
 upload as an artifact) and `argus.sarif`.
+
+### SIEM: ECS, CEF and Sigma
+
+```bash
+argus scan  /srv/www --format ecs     # Elastic Common Schema, one NDJSON document per finding
+argus scan  /srv/www --format cef     # ArcSight CEF, one line per finding
+argus watch /srv/www --format ecs >> /var/log/argus/events.ndjson   # stream it to Filebeat / Vector
+```
+
+Every event carries the severity (`event.severity` 1 to 99), the reasons, ATT&CK technique and
+sub-technique IDs, the provenance verdict, and the file's hash and times. A broken seal is an
+event too (`event.action: baseline-tampered`), so it pages someone instead of only exiting 2.
+`deploy/sigma/` has six Sigma rules on those fields: critical drift, packaged file contradicted,
+baseline tampered, backdated new file, web shell, log tampering. The tests check every rule fires
+on its own case and stays quiet on churn. Field reference: [docs/siem.md](docs/siem.md).
+
+### Evidence for auditors
+
+```bash
+argus evidence /srv/www -b /var/lib/argus/www.json -o www-2026-Q4.zip --sign-key ~/.ssh/audit_ed25519
+argus verify --evidence www-2026-Q4.zip --allowed-signers auditor_allowed_signers
+```
+
+One zip with the sealed baseline, the whole journal, a fresh scan in every format, the scan
+cadence ("47 checks in the last 30 days, longest gap 1.2 h"), a `controls.md` mapping each file
+to PCI DSS v4.0.1 11.5.2 / 10.3.4 / 10.7.2, NIST 800-53 SI-7(1)(2)(6)(8) and AU-9(3), SOC 2 CC7.1
+and HIPAA 164.312(c), and a `VERIFY.md` the auditor can follow. The manifest is HMAC'd and
+optionally SSH-signed under its own namespace, and `verify --evidence` catches an edited, added
+or missing file, a rebuilt manifest, or a swapped journal.
 
 ### SARIF
 

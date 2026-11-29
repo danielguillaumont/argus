@@ -8,5 +8,5 @@
 | 3: Forensic timestamps and real-time | ✅ 2026-11-29 | #12 | format-2 baselines (ctime, inode), backdated-new-file rule, append/rotation-aware logs, inotify watch (~0.1 s to alert, CI asserts < 1 s), fast mode |
 | 4: Root can't forge it | ✅ 2026-11-29 | #13 | ssh-keygen -Y signed baselines with allowed-signers, `sign`, heartbeat dead-man's switch with `alive` entries, journal witness with `verify --witness`, ADR 0001 |
 | 5: Measured, not claimed | ✅ 2026-11-29 | #14 | corpus 16/16 at high+ (worst rank #17 of 179, 1/163 benign high); AIDE head-to-head on Ubuntu 24.04 (attacks at #2/#1/#4 vs AIDE #221/#260/#50, 4 highs); 0 signature hits on 3,785 WordPress files; found and fixed archive-extract backdating FPs, systemd enable-link and eipp.log.xz FPs; anchored ignores; CI bench job |
-| 6: Speaks SOC and audit | ⏳ | | |
+| 6: Speaks SOC and audit | ✅ 2026-11-29 | #15 | ECS 8.11 + CEF on scan/watch (tamper event included), 6 Sigma rules evaluated against real events, `argus evidence` packs with controls mapping, `verify --evidence` round-trip and tamper tests |
 | 7: See it in 10 seconds | ⏳ | | |

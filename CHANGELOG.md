@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.0
+
+- **`--format ecs`** (Elastic Common Schema 8.11, NDJSON) and **`--format cef`** (ArcSight CEF) on
+  `scan` and `watch`: one event per finding, with severity, reasons, ATT&CK technique and
+  sub-technique IDs, provenance verdict, and the file's hash and times. A broken seal is also an
+  event (`event.action: baseline-tampered`). `watch` keeps its chatter on stderr so stdout is pure
+  events. Field reference in `docs/siem.md`.
+- **Six Sigma rules** in `deploy/sigma/`: critical drift, packaged file contradicted, baseline
+  tampered, backdated new file, web shell, log or history tampering. Tests evaluate each rule
+  against events argus really emits.
+- **`argus evidence PACK.zip`**: refuses a baseline or journal that doesn't verify, then bundles
+  the baseline, the journal, a fresh scan in every format, the scan cadence, a controls mapping
+  (PCI DSS v4.0.1 11.5.2 / 10.3.4 / 10.7.2, NIST 800-53 SI-7(1)(2)(6)(8), AU-9(3), SOC 2 CC7.1, HIPAA
+  164.312(c)) and a `VERIFY.md`, under an HMAC'd and optionally SSH-signed manifest.
+- **`argus verify --evidence PACK.zip`** catches edited, added or missing files, a rebuilt
+  manifest, the wrong key, and a swapped journal. Without the key, it lists what it couldn't check.
+- SSH signatures take a namespace. Evidence packs use `argus-evidence`, so a pack signature can
+  never pass as a baseline signature, or the reverse.
+
 ## 0.7.0
 
 - **Benchmarks you can rerun.** `bench/run.py` measures a deterministic corpus (a web host's week
