@@ -21,6 +21,9 @@ from argus.triage import PATH_RULES, SIGNATURES, rule_techniques  # noqa: E402
 BEHAVIOURAL = [
     ("content changed but mtime was preserved", "critical", ["T1070.006"]),
     ("mtime moved backwards", "high", ["T1070.006"]),
+    ("new file whose mtime predates the baseline while its ctime doesn't (backdated)", "high", ["T1070.006"]),
+    ("log rewritten or shrunk with no rotated copy", "high", ["T1070.002"]),
+    ("shell history rewritten or shrunk", "high", ["T1070.003"]),
     ("log removed", "high", ["T1070.002"]),
     ("shell history removed", "high", ["T1070.003"]),
     ("gained setuid/setgid bit, or a new setuid/setgid file", "critical", ["T1548.001"]),

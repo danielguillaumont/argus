@@ -20,7 +20,8 @@ from pathlib import Path
 
 from .core import FileRecord, Snapshot
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
+READABLE_FORMATS = (1, 2)  # format 1 had no ctime_ns/ino; those read as 0
 
 
 class ArgusError(Exception):
@@ -110,7 +111,7 @@ def load_baseline(path: Path, key: bytes) -> tuple[dict, Snapshot]:
     seal = doc.pop("seal")
     if not isinstance(seal, str) or not hmac.compare_digest(sign(doc, key), seal):
         raise SealBroken("baseline seal does not match: it was edited, or sealed with a different key")
-    if doc.get("argus") != FORMAT_VERSION:
+    if doc.get("argus") not in READABLE_FORMATS:
         raise ArgusError(f"unsupported baseline format {doc.get('argus')!r}")
 
     records: dict[str, FileRecord] = {rel: FileRecord.from_json(r) for rel, r in doc["files"].items()}

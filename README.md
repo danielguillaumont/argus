@@ -66,6 +66,8 @@ $ argus log www
 | web shell / reverse shell / download cradle | `system($_GET[...])`, `/dev/tcp/...`, `IEX (New-Object Net.WebClient)` | critical |
 | gained setuid/setgid | `chmod u+s` | critical |
 | mtime moved backwards | backdated to blend in | high |
+| new file whose mtime predates the baseline (its ctime doesn't) | `touch -d 2019-03-14 implant` | high |
+| log or shell history rewritten or shrunk, with no rotated copy | `sed -i '/198.51.100.7/d' access.log` | high |
 | disguised executable | `avatar.jpg.php`, `invoice.pdf` renamed to `invoice.php` | high |
 | new ELF / PE / Mach-O binary | a dropped implant | high |
 | persistence or auth path | `authorized_keys`, cron, systemd units, sudoers, `.htaccess`, `ld.so.preload` | high |
@@ -75,9 +77,20 @@ $ argus log www
 | new hidden file, newly executable | | medium |
 | ordinary edit / removal | | medium |
 | ordinary new file / rename | | low |
+| log appended, or rotated to `x.log.1` / `x.log.1.gz` | normal logging | info |
 
 Content signatures run on the first 512 KiB of each added or modified file,
-and only those. Unchanged files are never re-read for signatures.
+and only those. Unchanged files are never re-read for signatures. Logs are
+skipped, since an access log full of scanner payloads is a record of attacks,
+not one.
+
+The timestamp rules lean on **ctime**, which the kernel stamps on every write,
+chmod and rename. `touch -d` and `touch -r` can set mtime to anything, but
+userspace can't set ctime. So a file that appeared after the seal but claims a
+2019 mtime was backdated. It could also have been copied in with `cp -p`, `tar x`
+or `rsync -a`, and the finding says so. Package installs do this too, which is
+where provenance comes in: dpkg-installed files are explained, so they don't
+trip it.
 
 ### 4. It knows *why* a file changed
 
@@ -131,7 +144,7 @@ python -m argus --help
 | command | what it does |
 | --- | --- |
 | `argus init [PATH]` | hash everything and seal a baseline (`--force` reseals) |
-| `argus scan [PATH]` | compare against the baseline and triage (`--json`, `--report out.html`, `--sarif out.sarif`) |
+| `argus scan [PATH]` | compare against the baseline and triage (`--json`, `--report out.html`, `--sarif out.sarif`, `--fast`) |
 | `argus watch [PATH]` | keep watching and print new drift as it happens (`--ticks N` for a bounded run) |
 | `argus peacock [PATH]` | scan and write a self-contained HTML report you can filter by severity |
 | `argus accept [PATH] FILE...` | approve specific changes into the baseline, so you don't have to reseal everything |
@@ -184,11 +197,19 @@ for `scan`, `peacock`, and every new alert in `watch`.
 
 ### Watch mode
 
-`argus watch` is cheap. Each tick it only `stat`s files. It re-hashes when
-metadata moves, and runs a full deep scan every `--deep-every` ticks anyway,
-because a timestomping attacker controls the metadata. On every re-hash it
+`argus watch` is cheap. On Linux it sleeps on **inotify** (through `ctypes`,
+so there's still nothing to install) and wakes the moment something in the tree
+changes. A dropped web shell is reported in about 0.1 s, and CI asserts it's under
+a second. Elsewhere it polls every `--interval` seconds. `--realtime auto|on|off`
+picks the mode.
+
+Each wakeup only `stat`s files, including ctime and inode. A timestomper can
+reset mtime but not ctime, so a hidden edit still moves the stat. Files whose
+size, mtime, ctime and inode are unchanged keep their hash, and every
+`--deep-every` ticks argus re-hashes everything anyway. On every re-hash it
 re-checks the seal, and it prints only *new* findings plus a note when an
-earlier change has been reverted.
+earlier change has been reverted. `argus scan --fast` uses the same shortcut for
+one-off scans (POSIX only: on Windows the creation time can be forged).
 
 ```bash
 argus watch /etc --interval 5 --deep-every 60 --fail-on high --on-drift ./page-oncall.sh

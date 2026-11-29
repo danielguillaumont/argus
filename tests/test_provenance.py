@@ -7,8 +7,10 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from test_triage import Base
 
@@ -208,6 +210,33 @@ class TestDpkg(Fixture):
         self.assertEqual(found["usr/sbin/ip"].severity, "info")
         self.assertIsNone(found["usr/sbin/tc"].provenance)
         self.assertEqual(found["usr/sbin/tc"].severity, "high")
+
+
+class TestDpkgCache(Fixture):
+    def setUp(self):
+        super().setUp()
+        self.install("coreutils", "9.4-3", {"usr/bin/ls": ELF + b"ls1"})
+
+    def test_settled_database_is_parsed_once(self):
+        from argus.provenance import dpkg
+
+        dpkg._CACHE.clear()
+        first = dpkg.Dpkg.load(self.sys)
+        self.assertIsNot(dpkg.Dpkg.load(self.sys), first)  # just written: racy, so never cached
+        with mock.patch.object(dpkg, "time") as clock:
+            clock.time_ns.return_value = time.time_ns() + 10 * 10**9  # read long after the last change
+            second = dpkg.Dpkg.load(self.sys)
+        self.assertIs(dpkg.Dpkg.load(self.sys), second)
+
+    def test_rewritten_manifest_invalidates(self):
+        from argus.provenance import dpkg
+
+        dpkg._CACHE.clear()
+        with mock.patch.object(dpkg, "time") as clock:
+            clock.time_ns.return_value = time.time_ns() + 10 * 10**9
+            cached = dpkg.Dpkg.load(self.sys)
+        self.install("coreutils", "9.4-3", {"usr/bin/ls": ELF + b"ls2"})
+        self.assertIsNot(dpkg.Dpkg.load(self.sys), cached)
 
 
 class TestStatusParser(unittest.TestCase):
