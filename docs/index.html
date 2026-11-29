@@ -29,6 +29,7 @@
   pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; overflow-x: auto; }
   code { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
   pre code { border: 0; padding: 0; background: none; }
+  pre.install { white-space: pre-wrap; overflow-wrap: anywhere; }
   .cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
   .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; border: 1px solid var(--line);
          color: var(--text); text-decoration: none; font-weight: 600; }
@@ -79,8 +80,8 @@
   </div>
 </header>
 
-<pre><code>pip install git+https://github.com/danielguillaumont/argus
-argus demo        # a staged break-in in a temp dir, caught in about ten seconds</code></pre>
+<pre class="install"><code>pip install git+https://github.com/danielguillaumont/argus
+argus demo    # a staged break-in, caught in ~10 seconds</code></pre>
 
 <figure>
   <img src="demo.svg" alt="argus demo output: six planted attacks ranked critical and high above two harmless edits, a forged baseline refused, and the journal still showing the scan that caught the intruder">

@@ -14,9 +14,14 @@ a timestomped config, or a wiped log lands at the top in red. A typo fix in
 
 Pure Python standard library. No dependencies. Linux, macOS, Windows.
 
+**[Website](https://danielguillaumont.github.io/argus/)** ·
+**[Sample report](https://danielguillaumont.github.io/argus/sample-report.html)** ·
+**[Benchmarks vs AIDE](#measured-not-claimed)** ·
+**[Latest release](https://github.com/danielguillaumont/argus/releases/latest)**
+
 ```bash
-pip install git+https://github.com/danielguillaumont/argus   # or run from a checkout: python -m argus
-argus demo                                                   # the whole story in ~10 seconds, in a temp dir
+pip install git+https://github.com/danielguillaumont/argus
+argus demo    # a staged break-in, caught in ~10 seconds
 ```
 
 ![argus demo: Hermes plants a web shell, a timestomped config, an SSH key, a reverse shell, a scrubbed log and a backdated implant; argus ranks them critical and high above two harmless edits, then refuses a forged baseline with exit 2, and the journal still holds the scan that caught him](docs/demo.svg)
