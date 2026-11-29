@@ -200,6 +200,42 @@ upload as an artifact) and `argus.sarif`.
 `security-severity` score, so GitHub code scanning (and any SARIF viewer)
 sorts critical drift above routine edits.
 
+## Deploying on a server
+
+The rule: **keep the key and the baseline outside the tree you're watching**,
+somewhere the web server user can't write.
+
+**Linux (systemd).** [`examples/deploy/`](examples/deploy) has a hardened
+oneshot service and a jittered 15-minute timer. Drift or tampering marks the
+unit failed, and an `--on-drift` hook
+([`argus-alert.sh`](examples/deploy/argus-alert.sh)) pushes high and critical
+findings to a Slack or Discord webhook, so the evidence leaves the box before
+an intruder can touch it.
+
+```bash
+sudo install -d -m 700 /var/lib/argus
+sudo ARGUS_HOME=/var/lib/argus argus init /srv/www -b /var/lib/argus/www.json
+sudo cp examples/deploy/argus-scan.{service,timer} /etc/systemd/system/
+sudo systemctl enable --now argus-scan.timer
+```
+
+**cron**, if you'd rather:
+
+```cron
+*/15 * * * * ARGUS_HOME=/var/lib/argus argus scan /srv/www -b /var/lib/argus/www.json --fail-on high --on-drift /usr/local/bin/argus-alert
+```
+
+**Windows (Task Scheduler)**, run from an elevated PowerShell:
+
+```powershell
+$action  = New-ScheduledTaskAction -Execute "argus" -Argument 'scan C:\inetpub\wwwroot -b C:\ProgramData\argus\www.json --fail-on high'
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 15)
+Register-ScheduledTask -TaskName "argus-scan" -Action $action -Trigger $trigger -User "SYSTEM" -RunLevel Highest
+```
+
+After a deploy you trust, either `argus accept` the files you changed or
+reseal with `argus init --force`. Both are recorded in the journal.
+
 ## Threat model, honestly
 
 - **The seal is only as good as the key's separation.** An attacker with root

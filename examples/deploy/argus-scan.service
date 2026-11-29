@@ -1,0 +1,27 @@
+# /etc/systemd/system/argus-scan.service
+#
+# One integrity scan of /srv/www. Paired with argus-scan.timer.
+# The key and baseline live outside the watched tree, in a directory only root can read.
+#
+#   sudo install -d -m 700 /var/lib/argus
+#   sudo ARGUS_HOME=/var/lib/argus argus init /srv/www -b /var/lib/argus/www.json
+#   sudo systemctl enable --now argus-scan.timer
+
+[Unit]
+Description=argus file integrity scan of /srv/www
+After=local-fs.target
+
+[Service]
+Type=oneshot
+Environment=ARGUS_HOME=/var/lib/argus
+# Exit 1 (drift) and 2 (tampering) mark the unit failed, so `systemctl --failed` and
+# OnFailure= alerting pick them up. The hook pushes high/critical findings off the box.
+ExecStart=/usr/local/bin/argus scan /srv/www -b /var/lib/argus/www.json --fail-on high \
+    --on-drift "/usr/local/bin/argus-alert"
+Nice=10
+IOSchedulingClass=idle
+ProtectSystem=strict
+ReadWritePaths=/var/lib/argus
+ProtectHome=read-only
+PrivateTmp=yes
+NoNewPrivileges=yes
