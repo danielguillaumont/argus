@@ -30,7 +30,8 @@ def run_demo() -> str:
     proc = subprocess.run(
         [sys.executable, str(ROOT / "examples" / "attack_demo.py")],
         env=env,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,  # the HERMES alert goes to stderr; the screenshot needs it
         text=True,
         encoding="utf-8",
         cwd=str(ROOT),
@@ -40,9 +41,11 @@ def run_demo() -> str:
     lines = []
     for line in text.splitlines():
         plain = SGR.sub("", line)
-        if "baseline  " in plain or "report    " in plain or plain.startswith("(exit code"):
+        if "baseline  " in plain or "report    " in plain or "report: " in plain or plain.startswith("(exit code"):
             continue
         line = re.sub(r"baseline sealed \S+", "baseline sealed 2026-11-29T22:04:11Z", line)
+        line = re.sub(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ", "2026-11-29T22:04:11Z", line)
+        line = re.sub(r"sealed \d+ files in [\d.]+s", "sealed 7 files in 0.02s", line)
         lines.append(line)
     while lines and not SGR.sub("", lines[-1]).strip():
         lines.pop()
