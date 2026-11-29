@@ -29,7 +29,7 @@ OLD = 1_552_521_600  # 2019-03-14: what the backdated implant claims
 def _write(root: Path, rel: str, text: str) -> Path:
     p = root / rel
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding="utf-8")
+    p.write_text(text, encoding="utf-8", newline="\n")  # same bytes, and the same story, on every OS
     return p
 
 
@@ -46,12 +46,12 @@ def healthy_site(root: Path) -> None:
 def _timestomp(root: Path) -> None:
     cfg = root / "wp-config.php"
     st = cfg.stat()
-    cfg.write_text("<?php define('DB_HOST', 'localhost'); @include '/tmp/.x';\n", encoding="utf-8")
+    cfg.write_text("<?php define('DB_HOST', 'localhost'); @include '/tmp/.x';\n", encoding="utf-8", newline="\n")
     os.utime(cfg, ns=(st.st_atime_ns, st.st_mtime_ns))
 
 
 def _append(root: Path, rel: str, text: str) -> None:
-    with open(root / rel, "a", encoding="utf-8") as fh:
+    with open(root / rel, "a", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
 
 
