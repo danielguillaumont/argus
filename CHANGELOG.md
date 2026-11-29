@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0
+
+- **SSH-signed baselines.** `init --sign-key KEY` writes `baseline.json.sig` with
+  `ssh-keygen -Y sign -n argus-baseline`. `--allowed-signers FILE` (or `ARGUS_ALLOWED_SIGNERS`) on
+  scan, watch, accept and verify refuses a baseline that isn't signed by a trusted key, with exit 2.
+  `argus sign` signs on another machine. `accept` re-signs with `--sign-key` and won't silently
+  invalidate a signature.
+- **`argus heartbeat --max-age 1h`**: a dead-man's switch that exits 1 and fires `--on-drift` when no
+  scan has been journaled within the limit. A quiet `watch` journals `alive` every 10 minutes.
+- **`argus witness`** prints (or `--post`s) the journal head. `verify --witness` catches a truncated
+  or rebuilt journal.
+- ADR 0001 explains why signatures go through ssh-keygen instead of hand-rolled crypto.
+
 ## 0.5.0
 
 - **Baseline format 2** records `ctime_ns` and the inode for every file. Format-1 baselines

@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__, attack, journal, peacock, realtime, sarif
+from . import __version__, attack, journal, peacock, realtime, sarif, sshsig
 from .core import DEFAULT_EYES, DEFAULT_IGNORES, Changes, diff, glance, load_ignore_file, snapshot
 from .provenance import Provenance
 from .seal import ArgusError, SealBroken, load_baseline, load_key, save_baseline
@@ -130,12 +130,30 @@ def _payload(root: Path, meta: dict, watched: int, findings: Sequence[Finding], 
     }
 
 
+def _allowed_signers(args: argparse.Namespace) -> str | None:
+    return getattr(args, "allowed_signers", None) or os.environ.get("ARGUS_ALLOWED_SIGNERS") or None
+
+
+def _check_signature(args: argparse.Namespace, bpath: Path) -> str | None:
+    """Verify the SSH signature when an allowed-signers file is configured. Returns the signer."""
+    allowed = _allowed_signers(args)
+    if not allowed:
+        return None
+    return sshsig.verify(bpath, Path(allowed), getattr(args, "signer", None))
+
+
+def _load_verified(args: argparse.Namespace, bpath: Path, key: bytes):
+    meta, baseline = load_baseline(bpath, key)
+    signer = _check_signature(args, bpath)
+    return meta, baseline, signer
+
+
 def _load(args: argparse.Namespace):
     root = _root(args.path)
     bpath = _baseline_path(root, args.baseline)
     key = load_key()
     try:
-        meta, baseline = load_baseline(bpath, key)
+        meta, baseline, _ = _load_verified(args, bpath, key)
     except SealBroken as exc:
         _journal(args, bpath, key, "seal_broken", reason=str(exc))
         raise
@@ -190,6 +208,17 @@ def _print_explained(findings: Sequence[Finding], args: argparse.Namespace, s: _
     _out(f"{pad}{s('32', f'{len(quiet)} explained by {by}')}{s('2', tail)}")
 
 
+def _sign_or_drop(args: argparse.Namespace, bpath: Path) -> Path | None:
+    """SSH-sign a freshly written baseline, or remove a signature that no longer matches it."""
+    if getattr(args, "sign_key", None):
+        return sshsig.sign(bpath, Path(args.sign_key))
+    stale = sshsig.sig_path(bpath)
+    if stale.exists():
+        stale.unlink()
+        _err(f"argus: removed {stale.name}: it signed the old baseline (pass --sign-key to re-sign)")
+    return None
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     s = _Style(sys.stdout)
     root = _root(args.path)
@@ -204,6 +233,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     records = snapshot(root, ignores, eyes=args.eyes, errors=errors)
     prov = _provenance(args, root)
     save_baseline(bpath, root, records, ignores, key, prov.state(records) if prov else None)
+    signed = _sign_or_drop(args, bpath)
     _journal(args, bpath, key, "reseal" if existed else "init", files=len(records))
     _print_errors(errors, s)
     _out(f"{s('1;36', 'argus')}  sealed {_plural(len(records), 'file')} in {time.perf_counter() - t0:.2f}s")
@@ -211,6 +241,8 @@ def cmd_init(args: argparse.Namespace) -> int:
     sources = prov.summary(records) if prov else []
     if sources:
         _out(f"       provenance  {', '.join(sources)}")
+    if signed:
+        _out(f"       signature  {signed}")
     return EXIT_CLEAN
 
 
@@ -289,6 +321,8 @@ def cmd_accept(args: argparse.Namespace) -> int:
     root, bpath, key, meta, baseline, ignores = _load(args)
     if not args.files:
         raise ArgusError("name the files to accept (paths relative to the watched directory)")
+    if sshsig.sig_path(bpath).exists() and not args.sign_key:
+        raise ArgusError("this baseline is SSH-signed: pass --sign-key to re-sign it after accepting")
     current = snapshot(root, ignores, eyes=args.eyes)
     accepted = []
     for raw in args.files:
@@ -303,6 +337,7 @@ def cmd_accept(args: argparse.Namespace) -> int:
         else:
             raise ArgusError(f"{raw}: not in the baseline or the tree")
     save_baseline(bpath, root, baseline, meta.get("ignores", ignores), key, meta.get("provenance"))
+    _sign_or_drop(args, bpath)
     _journal(args, bpath, key, "accept", files=[r for _, r in accepted])
     for verb, rel in accepted:
         _out(f"  {s('32', verb)}  {rel}")
@@ -316,12 +351,137 @@ def cmd_verify(args: argparse.Namespace) -> int:
     root = _root(args.path)
     bpath = _baseline_path(root, args.baseline)
     key = load_key()
-    meta, baseline = load_baseline(bpath, key)
+    meta, baseline, signer = _load_verified(args, bpath, key)
     _out(f"  {s('32', 'ok')}  baseline seal intact ({_plural(len(baseline), 'file')}, sealed {meta['created']})")
+    if signer:
+        _out(f"  {s('32', 'ok')}  SSH signature verifies: signed by {signer}")
+    elif sshsig.sig_path(bpath).exists():
+        _out(f"  {s('33', '--')}  baseline is SSH-signed; pass --allowed-signers to check it")
     entries, problem = journal.verify(journal.journal_path(bpath), key)
     if problem:
         raise SealBroken(f"journal {problem}")
     _out(f"  {s('32', 'ok')}  journal chain intact ({_plural(len(entries), 'entry')})")
+    if args.witness:
+        problem = journal.check_witness(entries, args.witness)
+        if problem:
+            raise SealBroken(problem)
+        _out(f"  {s('32', 'ok')}  journal still holds the witnessed head {args.witness.split(':')[0]}")
+    return EXIT_CLEAN
+
+
+_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+
+
+def _duration(text: str) -> float:
+    """``90``, ``90s``, ``15m``, ``1h``, ``2d`` -> seconds."""
+    text = text.strip().lower()
+    unit = _UNITS.get(text[-1:]) if text else None
+    try:
+        value = float(text[:-1] if unit else text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a duration: {text!r} (try 90s, 15m, 1h, 2d)") from None
+    if value <= 0:
+        raise argparse.ArgumentTypeError("duration must be positive")
+    return value * (unit or 1)
+
+
+def _ago(seconds: float) -> str:
+    for unit, size in (("d", 86400), ("h", 3600), ("m", 60)):
+        if seconds >= size:
+            return f"{seconds / size:.1f}{unit}"
+    return f"{seconds:.0f}s"
+
+
+_ALIVE_EVENTS = ("scan", "watch", "alive", "init", "reseal")
+_ALIVE_EVERY = 600  # seconds between "alive" journal entries from a quiet `watch`
+
+
+def cmd_heartbeat(args: argparse.Namespace) -> int:
+    """Dead-man's switch: fail when no scan has been journaled within ``--max-age``."""
+    s = _Style(sys.stdout)
+    root = _root(args.path)
+    bpath = _baseline_path(root, args.baseline)
+    entries, problem = journal.verify(journal.journal_path(bpath), load_key())
+    if problem:
+        raise SealBroken(f"journal {problem}")
+    last = journal.last_event(entries, _ALIVE_EVENTS)
+    now = datetime.now(timezone.utc)
+    age = None
+    if last:
+        then = datetime.strptime(last["ts"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        age = (now - then).total_seconds()
+    fresh = age is not None and age <= args.max_age
+    payload = {
+        "argus": __version__,
+        "root": str(root),
+        "heartbeat": {
+            "ok": fresh,
+            "last": last["ts"] if last else None,
+            "last_event": last["event"] if last else None,
+            "age_seconds": age,
+            "max_age_seconds": args.max_age,
+        },
+    }
+    if args.json:
+        _out(json.dumps(payload, indent=2))
+    elif fresh:
+        _out(f"  {s('32', 'ok')}  last {last['event']} {_ago(age)} ago (limit {_ago(args.max_age)})")
+    else:
+        seen = f"last {last['event']} {_ago(age)} ago" if last else "no scan has ever been journaled"
+        _out(f"  {s('1;31', 'STALE')}  {seen}, limit {_ago(args.max_age)}: is the watcher still running?")
+    if not fresh:
+        _run_hook(args.on_drift, payload)
+        return EXIT_DRIFT
+    return EXIT_CLEAN
+
+
+def cmd_witness(args: argparse.Namespace) -> int:
+    """Print (or POST) the journal's chain head, for an outside store to keep."""
+    root = _root(args.path)
+    bpath = _baseline_path(root, args.baseline)
+    entries, problem = journal.verify(journal.journal_path(bpath), load_key())
+    if problem:
+        raise SealBroken(f"journal {problem}")
+    head = journal.head(entries)
+    _out(head)
+    if args.post:
+        _post_witness(args.post, {"argus": __version__, "root": str(root), "head": head, "entries": len(entries)})
+    return EXIT_CLEAN
+
+
+def _post_witness(url: str, payload: dict) -> None:
+    from urllib.parse import urlparse
+    from urllib.request import Request, urlopen
+
+    if urlparse(url).scheme not in ("http", "https"):
+        raise ArgusError(f"--post needs an http(s) URL, got {url!r}")
+    req = Request(url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})  # noqa: S310
+    try:
+        with urlopen(req, timeout=30) as resp:  # noqa: S310 - scheme checked above
+            if resp.status >= 300:
+                raise ArgusError(f"witness POST to {url} returned HTTP {resp.status}")
+    except OSError as exc:
+        raise ArgusError(f"witness POST to {url} failed: {exc}") from None
+
+
+def cmd_sign(args: argparse.Namespace) -> int:
+    """SSH-sign an existing baseline. The private key never has to touch the watched host."""
+    s = _Style(sys.stdout)
+    root = _root(args.path)
+    bpath = _baseline_path(root, args.baseline)
+    if not bpath.is_file():
+        raise ArgusError(f"no baseline at {bpath}")
+    try:
+        meta, _ = load_baseline(bpath, load_key())
+        checked = f"HMAC seal intact, sealed {meta['created']}"
+    except ArgusError as exc:
+        if isinstance(exc, SealBroken):
+            raise
+        checked = "HMAC seal not checked here (no sealing key on this machine)"
+    out = sshsig.sign(bpath, Path(args.sign_key))
+    _out(f"{s('1;36', 'argus')}  signed {bpath}")
+    _out(f"       signature  {out}")
+    _out(f"       {s('2', checked)}")
     return EXIT_CLEAN
 
 
@@ -395,13 +555,14 @@ def cmd_watch(args: argparse.Namespace) -> int:
     reported: set = set()
     last_glance = None
     current = None
+    last_alive = float("-inf")
     tick = 0
     try:
         while True:
             look = glance(root, ignores)
             if tick % args.deep_every == 0 or look != last_glance:
                 try:
-                    load_baseline(bpath, key)  # re-check the seal: has anyone put us to sleep?
+                    _load_verified(args, bpath, key)  # re-check the seal: has anyone put us to sleep?
                 except SealBroken as exc:
                     _journal(args, bpath, key, "seal_broken", reason=str(exc))
                     raise
@@ -438,6 +599,12 @@ def cmd_watch(args: argparse.Namespace) -> int:
                 if healed:
                     _out(f"{stamp}  {s('32', _plural(len(healed), 'earlier change') + ' reverted to baseline')}")
                 reported = keys
+                if fresh:
+                    last_alive = time.monotonic()
+                elif deep and time.monotonic() - last_alive >= _ALIVE_EVERY:
+                    # A quiet watcher still says it's alive, so `argus heartbeat` can tell quiet from dead.
+                    _journal(args, bpath, key, "alive", files=len(current), changes=len(keys))
+                    last_alive = time.monotonic()
             last_glance = look
             tick += 1
             if args.ticks and tick >= args.ticks:
@@ -469,6 +636,13 @@ def build_parser() -> argparse.ArgumentParser:
     def common(sp: argparse.ArgumentParser, ignore: bool = True) -> None:
         sp.add_argument("path", nargs="?", default=".", help="directory to watch (default: .)")
         sp.add_argument("-b", "--baseline", help="baseline file (default: <path>/.argus/baseline.json)")
+        sp.add_argument(
+            "--allowed-signers",
+            metavar="FILE",
+            help="refuse a baseline whose SSH signature doesn't verify against this file "
+            "(default: $ARGUS_ALLOWED_SIGNERS)",
+        )
+        sp.add_argument("--signer", metavar="ID", help="require this principal from the allowed-signers file")
         if ignore:
             sp.add_argument("-i", "--ignore", action="append", metavar="GLOB", help="extra ignore pattern (repeatable)")
             sp.add_argument(
@@ -494,6 +668,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("init", help="hash everything and seal a baseline")
     common(sp)
     sp.add_argument("-f", "--force", action="store_true", help="overwrite (reseal) an existing baseline")
+    sp.add_argument("--sign-key", metavar="KEY", help="also SSH-sign the baseline with this private key")
     sp.set_defaults(func=cmd_init)
 
     sp = sub.add_parser("scan", help="compare the tree against the sealed baseline and triage the drift")
@@ -532,11 +707,30 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("accept", help="approve specific changes into the baseline")
     common(sp)
     sp.add_argument("files", nargs="*", help="paths (relative to the watched directory) to accept")
+    sp.add_argument("--sign-key", metavar="KEY", help="re-sign the updated baseline with this SSH key")
     sp.set_defaults(func=cmd_accept)
 
-    sp = sub.add_parser("verify", help="check the baseline seal and the journal chain")
+    sp = sub.add_parser("verify", help="check the baseline seal, its SSH signature, and the journal chain")
     common(sp, ignore=False)
+    sp.add_argument("--witness", metavar="HEAD", help="journal head recorded earlier by `argus witness`")
     sp.set_defaults(func=cmd_verify)
+
+    sp = sub.add_parser("sign", help="SSH-sign an existing baseline (e.g. on a laptop, then copy the .sig back)")
+    common(sp, ignore=False)
+    sp.add_argument("--sign-key", metavar="KEY", required=True, help="SSH private key to sign with")
+    sp.set_defaults(func=cmd_sign)
+
+    sp = sub.add_parser("heartbeat", help="dead-man's switch: fail if no scan was journaled recently")
+    common(sp, ignore=False)
+    sp.add_argument("--max-age", type=_duration, default=3600, metavar="AGE", help="e.g. 15m, 1h, 2d (default: 1h)")
+    sp.add_argument("--json", action="store_true", help="machine-readable output")
+    sp.add_argument("--on-drift", metavar="CMD", help="shell command to run when stale; status JSON on stdin")
+    sp.set_defaults(func=cmd_heartbeat)
+
+    sp = sub.add_parser("witness", help="print the journal's chain head for safekeeping elsewhere")
+    common(sp, ignore=False)
+    sp.add_argument("--post", metavar="URL", help="also POST it as JSON to this http(s) URL")
+    sp.set_defaults(func=cmd_witness)
 
     sp = sub.add_parser("log", help="show the tamper-evident scan history")
     common(sp, ignore=False)

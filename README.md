@@ -43,6 +43,23 @@ $ echo $?
 2
 ```
 
+**Root on the box can't forge it either, if you sign.** The HMAC key has to be readable
+wherever scans run, so on its own it can't stop root. Sign the baseline with an SSH key that
+lives on your laptop or a hardware token. The server then only holds the public half:
+
+```bash
+argus init /srv/www -b /var/lib/argus/www.json --sign-key ~/.ssh/id_ed25519
+# on the server: one line per trusted key, the same format git uses for commit signing
+echo "ops@example.com namespaces=\"argus-baseline\" $(cat ~/.ssh/id_ed25519.pub)" > /etc/argus/allowed_signers
+argus scan /srv/www -b /var/lib/argus/www.json --allowed-signers /etc/argus/allowed_signers
+```
+
+From then on, a baseline re-sealed on the box (even with `ARGUS_KEY`) fails with exit 2,
+because nobody there can produce a matching `baseline.json.sig`. `argus sign` signs an
+existing baseline on another machine, and `ARGUS_ALLOWED_SIGNERS` sets the file for every
+command. This uses `ssh-keygen -Y` (OpenSSH 8.0+) rather than hand-rolled crypto
+([ADR 0001](docs/adr/0001-ssh-signatures.md)).
+
 ### 2. A history the attacker can't erase
 
 Every `init`, `scan`, `accept`, watch alert, and broken seal is appended to
@@ -56,6 +73,21 @@ $ argus log www
   2026-11-29T15:30:00Z  scan        0 changes
   2026-11-29T15:40:00Z  scan        6 changes, worst critical
   chain intact
+```
+
+Two more guards on the history:
+
+- **Dead-man's switch.** An intruder who can't forge anything can still stop the scanner.
+  `argus heartbeat --max-age 1h` exits 1 (and fires `--on-drift`) when nothing has been
+  journaled for an hour. A quiet `watch` journals `alive` every 10 minutes, so a quiet watcher
+  and a dead one look different. This covers PCI DSS 10.7.2.
+- **Witness.** The chain can't show entries cut off the *end*. `argus witness` prints the head
+  (`3:9f2c...`), or POSTs it with `--post URL`. Keep it somewhere off the box, and
+  `argus verify --witness 3:9f2c...` later proves nothing was truncated or rebuilt.
+
+```cron
+*/30 * * * * argus heartbeat /srv/www -b /var/lib/argus/www.json --max-age 1h --on-drift /usr/local/bin/argus-alert
+0 * * * *    argus witness   /srv/www -b /var/lib/argus/www.json --post https://witness.internal/argus
 ```
 
 ### 3. Triage, not a wall of diffs
@@ -148,8 +180,11 @@ python -m argus --help
 | `argus watch [PATH]` | keep watching and print new drift as it happens (`--ticks N` for a bounded run) |
 | `argus peacock [PATH]` | scan and write a self-contained HTML report you can filter by severity |
 | `argus accept [PATH] FILE...` | approve specific changes into the baseline, so you don't have to reseal everything |
-| `argus verify [PATH]` | check the baseline seal and the journal chain without scanning |
+| `argus verify [PATH]` | check the seal, the SSH signature (`--allowed-signers`), the journal chain, and a witness (`--witness`) |
 | `argus log [PATH]` | show the scan history and verify its chain |
+| `argus sign [PATH] --sign-key KEY` | SSH-sign an existing baseline (do it on your laptop) |
+| `argus heartbeat [PATH] --max-age 1h` | fail if no scan has been journaled within the limit |
+| `argus witness [PATH]` | print (or `--post`) the journal head for safekeeping off the box |
 | `argus attack-layer` | write a MITRE ATT&CK Navigator layer of what argus covers (`--findings scan.json` maps one scan) |
 
 Shared flags: `-b/--baseline FILE` keeps the baseline somewhere other than
@@ -286,13 +321,14 @@ reseal with `argus init --force`. Both are recorded in the journal.
 
 ## Threat model, honestly
 
-- **The seal is only as good as the key's separation.** An attacker with root
-  *and* the key can forge anything. Keep `ARGUS_KEY` in a CI secret or a
-  secrets manager, or keep `~/.argus/key` on a different box from the
-  baseline.
+- **The HMAC seal is only as good as the key's separation.** An attacker with root
+  *and* the key can forge the seal. SSH-sign the baseline (`--sign-key` on your
+  laptop, `--allowed-signers` on the server) so that forging also needs a private
+  key that never touched the box.
 - **The journal can be truncated from the end** by someone without the key.
-  Edits, deletions in the middle, and reordering are all caught. If
-  truncation matters to you, ship every alert off the box with `--on-drift`.
+  Edits, deletions in the middle, and reordering are all caught. `argus witness`
+  closes that gap once its output is stored off the box, and `argus heartbeat`
+  notices when scans stop arriving at all.
 - **Signatures are tripwires, not antivirus.** They catch lazy, common
   tooling, and the heuristics (timestomping, double extensions, persistence
   paths) catch a lot of the rest. A careful adversary can still dodge content
