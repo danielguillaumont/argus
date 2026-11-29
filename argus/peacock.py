@@ -7,9 +7,9 @@ would stay on display. This module does the same for a scan.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from html import escape
-from typing import List, Optional, Sequence, Tuple
 
 from . import __version__
 from .triage import SEVERITIES, Finding
@@ -69,8 +69,10 @@ document.querySelectorAll('.filters button').forEach(b=>b.addEventListener('clic
 def _row(f: Finding) -> str:
     path = escape(f.path) if not f.old_path else f"{escape(f.old_path)} <i>&rarr;</i>{escape(f.path)}"
     reasons = "".join(f"<li>{escape(r)}</li>" for r in f.reasons)
-    return (f'<div class="f" data-rank="{f.rank}"><span class="sev" style="--s:var(--{f.severity})">{f.severity}</span>'
-            f'<div><div class="p"><i>{_KIND.get(f.kind, "?")}</i>{path}</div><ul class="r">{reasons}</ul></div></div>')
+    return (
+        f'<div class="f" data-rank="{f.rank}"><span class="sev" style="--s:var(--{f.severity})">{f.severity}</span>'
+        f'<div><div class="p"><i>{_KIND.get(f.kind, "?")}</i>{path}</div><ul class="r">{reasons}</ul></div></div>'
+    )
 
 
 def render(
@@ -78,7 +80,7 @@ def render(
     findings: Sequence[Finding],
     watched: int,
     baseline_created: str,
-    errors: Optional[List[Tuple[str, str]]] = None,
+    errors: list[tuple[str, str]] | None = None,
 ) -> str:
     errors = errors or []
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -89,23 +91,37 @@ def render(
         verdict = '<div class="verdict" style="--v:var(--ok)">All eyes open. Nothing has changed since the baseline was sealed.</div>'
     else:
         n = len(findings)
-        verdict = (f'<div class="verdict" style="--v:var(--{top})">{n} change{"s" if n != 1 else ""} since the baseline '
-                   f'was sealed. Worst: <span style="color:var(--{top})">{top}</span>.</div>')
+        verdict = (
+            f'<div class="verdict" style="--v:var(--{top})">{n} change{"s" if n != 1 else ""} since the baseline '
+            f'was sealed. Worst: <span style="color:var(--{top})">{top}</span>.</div>'
+        )
 
     cards = f'<div class="card" style="--c:var(--line)"><b>{watched}</b><span>watched</span></div>'
-    cards += "".join(f'<div class="card" style="--c:var(--{s})"><b>{counts.get(s, 0)}</b><span>{s}</span></div>'
-                     for s in reversed(SEVERITIES))
+    cards += "".join(
+        f'<div class="card" style="--c:var(--{s})"><b>{counts.get(s, 0)}</b><span>{s}</span></div>'
+        for s in reversed(SEVERITIES)
+    )
 
-    filters = '<div class="filters"><button aria-pressed="true" data-min="0">all</button>' + "".join(
-        f'<button aria-pressed="false" data-min="{i}">{s}+</button>' for i, s in enumerate(SEVERITIES) if i > 0
-    ) + "</div>"
+    filters = (
+        '<div class="filters"><button aria-pressed="true" data-min="0">all</button>'
+        + "".join(
+            f'<button aria-pressed="false" data-min="{i}">{s}+</button>' for i, s in enumerate(SEVERITIES) if i > 0
+        )
+        + "</div>"
+    )
 
     body = "".join(_row(f) for f in findings) or '<div class="empty">No drift.</div>'
     unreadable = ""
     if errors:
-        unreadable = "<h2>Unreadable</h2><div class='list'>" + "".join(
-            f'<div class="f"><span class="sev" style="--s:var(--info)">skip</span><div class="p">{escape(p)} '
-            f'<i>{escape(e)}</i></div></div>' for p, e in errors) + "</div>"
+        unreadable = (
+            "<h2>Unreadable</h2><div class='list'>"
+            + "".join(
+                f'<div class="f"><span class="sev" style="--s:var(--info)">skip</span><div class="p">{escape(p)} '
+                f"<i>{escape(e)}</i></div></div>"
+                for p, e in errors
+            )
+            + "</div>"
+        )
 
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

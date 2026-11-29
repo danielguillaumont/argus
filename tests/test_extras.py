@@ -2,9 +2,9 @@ import json
 import os
 import unittest
 
-from argus import cli
-
 from test_triage import Base
+
+from argus import cli
 
 
 class TestArgusIgnore(Base):
@@ -70,10 +70,10 @@ class TestWatch(Base):
         self.assertEqual(code, cli.EXIT_CLEAN)
 
 
-
 class TestFollowups(Base):
     def test_seal_break_during_watch_is_journaled(self):
         from unittest import mock
+
         from argus import journal
         from argus.seal import load_key
 
@@ -101,7 +101,6 @@ class TestFollowups(Base):
             os.chdir(old)
         self.assertEqual(code, cli.EXIT_CLEAN)
         self.assertIn("updated  about.html", out)
-
 
 
 class TestColor(Base):
