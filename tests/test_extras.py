@@ -1,4 +1,5 @@
 import json
+import os
 import unittest
 
 from argus import cli
@@ -67,6 +68,39 @@ class TestWatch(Base):
         self.run_cli("init", str(self.root))
         code, _, _ = self.run_cli("watch", str(self.root), "--ticks", "2", "--interval", "0")
         self.assertEqual(code, cli.EXIT_CLEAN)
+
+
+
+class TestFollowups(Base):
+    def test_seal_break_during_watch_is_journaled(self):
+        from unittest import mock
+        from argus import journal
+        from argus.seal import load_key
+
+        self.run_cli("init", str(self.root))
+        b = self.root / ".argus" / "baseline.json"
+
+        def tamper(_seconds):  # the intruder edits the baseline between two ticks
+            b.write_text(b.read_text().replace("index.php", "index.phq"))
+
+        with mock.patch("argus.cli.time.sleep", tamper):
+            code, _, err = self.run_cli("watch", str(self.root), "--ticks", "3", "--interval", "0", "--deep-every", "1")
+        self.assertEqual(code, cli.EXIT_HERMES)
+        entries, problem = journal.verify(self.root / ".argus" / "journal.jsonl", load_key())
+        self.assertIsNone(problem)
+        self.assertEqual(entries[-1]["event"], "seal_broken")
+
+    def test_accept_path_given_from_cwd(self):
+        self.run_cli("init", str(self.root))
+        self.write("about.html", "x")
+        old = os.getcwd()
+        os.chdir(self.tmp)
+        try:
+            code, out, _ = self.run_cli("accept", str(self.root), "www/about.html")
+        finally:
+            os.chdir(old)
+        self.assertEqual(code, cli.EXIT_CLEAN)
+        self.assertIn("updated  about.html", out)
 
 
 if __name__ == "__main__":

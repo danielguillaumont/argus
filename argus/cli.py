@@ -200,6 +200,20 @@ def cmd_peacock(args: argparse.Namespace) -> int:
     return cmd_scan(args)
 
 
+def _candidates(raw: str, root: Path) -> List[str]:
+    """Ways to read a user-supplied path: relative to the watched root first, then from the cwd."""
+    rel = raw.replace("\\", "/")
+    while rel.startswith("./"):
+        rel = rel[2:]
+    out = [rel]
+    p = Path(raw)
+    try:
+        out.append((p if p.is_absolute() else Path.cwd() / p).resolve().relative_to(root).as_posix())
+    except (ValueError, OSError):
+        pass
+    return out
+
+
 def cmd_accept(args: argparse.Namespace) -> int:
     """Approve specific changes into the baseline without resealing everything."""
     s = _Style(sys.stdout)
@@ -209,9 +223,8 @@ def cmd_accept(args: argparse.Namespace) -> int:
     current = snapshot(root, ignores, eyes=args.eyes)
     accepted = []
     for raw in args.files:
-        rel = raw.replace("\\", "/")
-        while rel.startswith("./"):
-            rel = rel[2:]
+        options = _candidates(raw, root)
+        rel = next((c for c in options if c in current or c in baseline), options[0])
         if rel in current:
             baseline[rel] = current[rel]
             accepted.append(("updated", rel))
@@ -285,7 +298,11 @@ def cmd_watch(args: argparse.Namespace) -> int:
         while True:
             look = glance(root, ignores)
             if tick % args.deep_every == 0 or look != last_glance:
-                load_baseline(bpath, key)  # re-check the seal: has anyone put us to sleep?
+                try:
+                    load_baseline(bpath, key)  # re-check the seal: has anyone put us to sleep?
+                except SealBroken as exc:
+                    _journal(args, bpath, key, "seal_broken", reason=str(exc))
+                    raise
                 current = snapshot(root, ignores, eyes=args.eyes)
                 changes = diff(baseline, current)
                 keys = changes.keys()

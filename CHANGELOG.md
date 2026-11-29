@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A baseline seal broken while `watch` is running is now recorded in the journal (it already exited 2).
+- `argus accept` takes paths relative to the watched root or to the current directory
+  (`argus accept www www/about.html` works).
+
 ## 0.3.0
 
 - **SARIF 2.1.0 output** (`scan --sarif`) with a `security-severity` score per finding, so drift shows up in
