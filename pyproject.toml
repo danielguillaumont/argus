@@ -41,6 +41,8 @@ ignore = ["S101", "S404", "S603"]
 "tests/**" = ["S", "E501"]
 "examples/**" = ["S"]
 "tools/**" = ["S", "E501"]
+# The corpus uses a seeded PRNG for repeatable fake data, not for secrets.
+"bench/**" = ["S311", "S310", "S603", "S108"]
 # Long CSS, SVG and regex literals read better unwrapped.
 "argus/peacock.py" = ["E501"]
 "argus/triage.py" = ["E501"]

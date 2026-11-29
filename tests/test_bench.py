@@ -1,0 +1,68 @@
+"""The benchmark corpus is deterministic, so its headline numbers are tested like any other behaviour.
+
+If a triage change makes argus miss a planted attack, rank it below the noise, or start flagging
+ordinary churn as high, this fails before the README can claim otherwise.
+"""
+
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "bench"))
+
+import run  # noqa: E402
+from corpus import ATTACKS  # noqa: E402
+
+
+class TestCorpus(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.c = run.corpus()
+
+    def test_every_attack_is_high_or_worse(self):
+        missed = [r["attack"] for r in self.c["rows"] if not r["detected"]]
+        self.assertEqual(missed, [])
+
+    def test_every_attack_carries_its_technique(self):
+        wrong = [r["attack"] for r in self.c["rows"] if not r["technique_matched"]]
+        self.assertEqual(wrong, [])
+
+    def test_attacks_rank_above_the_churn(self):
+        # Every planted attack sits in the top N of the output, where N is the number of attacks plus
+        # the one benign change flagged by design (an edited .htaccess).
+        self.assertLessEqual(self.c["worst_rank"], self.c["attacks"] + 1)
+        self.assertGreater(self.c["findings"], 10 * self.c["attacks"])
+
+    def test_benign_churn_stays_quiet(self):
+        self.assertEqual(self.c["benign_high_paths"], ["srv/www/site0/.htaccess"])
+
+    def test_attack_list_matches_platform(self):
+        expected = len(ATTACKS) - (os.name == "nt") * sum(a.posix_only for a in ATTACKS)
+        self.assertEqual(self.c["attacks"], expected)
+
+
+class TestPublishedNumbers(unittest.TestCase):
+    """The README block and bench/results must agree, and the corpus part must match a fresh run."""
+
+    def setUp(self):
+        if not (run.RESULTS / "bench.json").exists():
+            self.skipTest("bench/results/bench.json not generated yet")
+        self.saved = run.load_results()
+
+    def test_readme_block_is_fresh(self):
+        text = run.README.read_text(encoding="utf-8")
+        block = text[text.index(run.START) : text.index(run.END) + len(run.END)]
+        self.assertEqual(block, run.render(self.saved), "run: python bench/run.py --write-readme")
+
+    def test_saved_corpus_matches_a_fresh_run(self):
+        if os.name == "nt":
+            self.skipTest("published numbers come from Linux (includes the setuid attack)")
+        fresh = run.corpus()
+        self.assertEqual(json.dumps(fresh, sort_keys=True), json.dumps(self.saved["corpus"], sort_keys=True))
+
+
+if __name__ == "__main__":
+    unittest.main()
