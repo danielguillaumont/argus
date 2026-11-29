@@ -7,14 +7,16 @@ import contextlib
 import hashlib
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__, attack, journal, peacock, realtime, sarif, sshsig
+from . import __version__, attack, evidence, journal, peacock, realtime, sarif, siem, sshsig
 from .core import DEFAULT_EYES, DEFAULT_IGNORES, Changes, diff, glance, load_ignore_file, snapshot
 from .provenance import Provenance
 from .seal import ArgusError, SealBroken, load_baseline, load_key, save_baseline
@@ -128,6 +130,20 @@ def _payload(root: Path, meta: dict, watched: int, findings: Sequence[Finding], 
         "findings": [f.to_json() for f in findings],
         "unreadable": [{"path": p, "reason": r} for p, r in errors],
     }
+
+
+_MACHINE = ("ecs", "cef")
+
+
+def _format(args: argparse.Namespace) -> str:
+    """``--json`` is shorthand for ``--format json``."""
+    return "json" if getattr(args, "json", False) else getattr(args, "format", None) or "text"
+
+
+def _siem(fmt: str, root: Path, findings: Sequence[Finding], records: dict) -> str:
+    if fmt == "ecs":
+        return siem.ndjson(siem.ecs(root, findings, records))
+    return siem.cef(root, findings, records)
 
 
 def _allowed_signers(args: argparse.Namespace) -> str | None:
@@ -266,8 +282,12 @@ def cmd_scan(args: argparse.Namespace) -> int:
         digest=_digest(findings),
     )
 
-    if args.json:
+    fmt = _format(args)
+    if fmt == "json":
         _out(json.dumps(payload, indent=2))
+    elif fmt in _MACHINE:
+        sys.stdout.write(_siem(fmt, root, findings, {**baseline, **current}))
+        sys.stdout.flush()
     else:
         _out(f"{s('1;36', 'argus')}  {_plural(len(current), 'file')} under watch, baseline sealed {meta['created']}")
         _print_errors(errors, s)
@@ -283,12 +303,12 @@ def cmd_scan(args: argparse.Namespace) -> int:
         Path(args.report).write_text(
             peacock.render(str(root), findings, len(current), meta["created"], errors), encoding="utf-8"
         )
-        if not args.json:
+        if fmt == "text":
             _out(f"       report    {args.report}")
 
     if getattr(args, "sarif", None):
         Path(args.sarif).write_text(json.dumps(sarif.render(findings), indent=2), encoding="utf-8")
-        if not args.json:
+        if fmt == "text":
             _out(f"       sarif     {args.sarif}")
 
     failing = at_least(findings, args.fail_on)
@@ -345,8 +365,25 @@ def cmd_accept(args: argparse.Namespace) -> int:
     return EXIT_CLEAN
 
 
+def _verify_evidence(args: argparse.Namespace) -> int:
+    s = _Style(sys.stdout)
+    try:
+        key = load_key()
+    except ArgusError:
+        key = None
+    allowed = _allowed_signers(args)
+    lines = evidence.verify(Path(args.evidence), key, Path(allowed) if allowed else None, args.signer)
+    for ok, msg in lines:
+        _out(f"  {s('32', 'ok') if ok else s('33', '--')}  {msg}")
+    if not any(ok for ok, msg in lines[1:]):
+        _out(f"       {s('33', 'only the plain hash list was checked; that alone proves little')}")
+    return EXIT_CLEAN
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
     """Check the seal and the journal chain without scanning the tree."""
+    if args.evidence:
+        return _verify_evidence(args)
     s = _Style(sys.stdout)
     root = _root(args.path)
     bpath = _baseline_path(root, args.baseline)
@@ -366,6 +403,59 @@ def cmd_verify(args: argparse.Namespace) -> int:
         if problem:
             raise SealBroken(problem)
         _out(f"  {s('32', 'ok')}  journal still holds the witnessed head {args.witness.split(':')[0]}")
+    return EXIT_CLEAN
+
+
+def cmd_evidence(args: argparse.Namespace) -> int:
+    """Verify, scan, and bundle everything an auditor needs into one zip."""
+    s = _Style(sys.stdout)
+    root, bpath, key, meta, baseline, ignores = _load(args)
+    signer = _check_signature(args, bpath)
+    _, problem = journal.verify(journal.journal_path(bpath), key)
+    if problem:
+        raise SealBroken(f"journal {problem}")
+    errors: list[tuple[str, str]] = []
+    current = snapshot(root, ignores, eyes=args.eyes, errors=errors)
+    findings = _triage(args, root, diff(baseline, current), baseline, current, meta)
+    payload = _payload(root, meta, len(current), findings, errors)
+    out = Path(args.output)
+    _journal(args, bpath, key, "scan", files=len(current), changes=len(findings), worst=worst(findings),
+             digest=_digest(findings), evidence=out.name)  # fmt: skip
+    records = {**baseline, **current}
+    techniques = Counter(t for f in findings for t in f.techniques)
+    artifacts = {
+        "findings.json": json.dumps(payload, indent=2) + "\n",
+        "findings.sarif": json.dumps(sarif.render(findings), indent=2) + "\n",
+        "findings.ecs.ndjson": siem.ndjson(siem.ecs(root, findings, records)),
+        "report.html": peacock.render(str(root), findings, len(current), meta["created"], errors),
+        "attack-layer.json": json.dumps(
+            attack.layer(techniques, f"argus scan of {root}", f"Techniques evidenced on {root}"), indent=2
+        )
+        + "\n",
+    }
+    allowed = _allowed_signers(args)
+    pack = evidence.build(
+        out,
+        root=root,
+        bpath=bpath,
+        key=key,
+        meta=meta,
+        baseline_files=len(baseline),
+        payload=payload,
+        artifacts=artifacts,
+        signer=signer,
+        allowed_signers=Path(allowed) if allowed else None,
+        sign_key=Path(args.sign_key) if args.sign_key else None,
+        host=socket.gethostname(),
+    )
+    _out(f"{s('1;36', 'argus')}  evidence pack {out}")
+    _out(f"       {_plural(len(current), 'file')} under watch, {_plural(len(findings), 'change')}, "
+         f"worst: {worst(findings) or 'none'}")  # fmt: skip
+    c = pack["cadence"]
+    _out(f"       journal {pack['journal']['entries']} entries, {c['checks']} checks recorded, "
+         f"{c['checks_last_30d']} in the last 30 days")  # fmt: skip
+    _out(f"       witness {pack['journal']['head']}")
+    _out(f"       check it: argus verify --evidence {out.name}")
     return EXIT_CLEAN
 
 
@@ -541,14 +631,17 @@ def cmd_watch(args: argparse.Namespace) -> int:
     Argus never slept with all his eyes shut. Some stay open on every tick, and
     all of them open on the deep ones.
     """
-    s = _Style(sys.stdout)
+    fmt = _format(args)
+    # In a SIEM format, stdout carries only events; the chatter goes to stderr.
+    say = _err if fmt in _MACHINE else _out
+    s = _Style(sys.stderr if fmt in _MACHINE else sys.stdout)
     root, bpath, key, meta, baseline, ignores = _load(args)
 
     rt, how = realtime.start(root, ignores, args.realtime)
     prov = _provenance(args, root)
     if prov is not None:
         prov.warm()
-    _out(
+    say(
         f"{s('1;36', 'argus')}  watching {root}  ({how}, at least every {args.interval}s, "
         f"deep scan every {args.deep_every} ticks)"
     )
@@ -582,8 +675,12 @@ def cmd_watch(args: argparse.Namespace) -> int:
                         renamed=[r for r in changes.renamed if ("renamed", *r) in fresh],
                     )
                     findings = _triage(args, root, only, baseline, current, meta)
-                    _print_findings(_shown(findings, args), s, prefix=f"{stamp}  ")
-                    _print_explained(findings, args, s, pad=f"{stamp}  ")
+                    if fmt in _MACHINE:
+                        sys.stdout.write(_siem(fmt, root, findings, {**baseline, **current}))
+                        sys.stdout.flush()
+                    else:
+                        _print_findings(_shown(findings, args), s, prefix=f"{stamp}  ")
+                        _print_explained(findings, args, s, pad=f"{stamp}  ")
                     _journal(
                         args,
                         bpath,
@@ -597,7 +694,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
                     if at_least(findings, args.fail_on):
                         _run_hook(args.on_drift, _payload(root, meta, len(current), findings, []))
                 if healed:
-                    _out(f"{stamp}  {s('32', _plural(len(healed), 'earlier change') + ' reverted to baseline')}")
+                    say(f"{stamp}  {s('32', _plural(len(healed), 'earlier change') + ' reverted to baseline')}")
                 reported = keys
                 if fresh:
                     last_alive = time.monotonic()
@@ -614,7 +711,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
             else:
                 time.sleep(args.interval)
     except KeyboardInterrupt:
-        _out(f"\n{s('1;36', 'argus')}  eyes closed.")
+        say(f"\n{s('1;36', 'argus')}  eyes closed.")
         return EXIT_DRIFT if reported else EXIT_CLEAN
     finally:
         if rt is not None:
@@ -674,7 +771,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("scan", help="compare the tree against the sealed baseline and triage the drift")
     common(sp)
     alerting(sp)
-    sp.add_argument("--json", action="store_true", help="machine-readable output")
+    sp.add_argument("--json", action="store_true", help="machine-readable output (same as --format json)")
+    sp.add_argument(
+        "--format",
+        choices=("text", "json", "ecs", "cef"),
+        default="text",
+        help="ecs: Elastic Common Schema NDJSON, cef: ArcSight CEF, one event per finding",
+    )
     sp.add_argument("--report", metavar="FILE.html", help="also write an HTML report")
     sp.add_argument("--sarif", metavar="FILE.sarif", help="also write SARIF 2.1.0 (GitHub code scanning)")
     sp.add_argument(
@@ -696,7 +799,19 @@ def build_parser() -> argparse.ArgumentParser:
         default="auto",
         help="wake on inotify events instead of only polling (Linux; default: auto)",
     )
+    sp.add_argument(
+        "--format",
+        choices=("text", "ecs", "cef"),
+        default="text",
+        help="stream findings to stdout as ECS NDJSON or CEF for a SIEM shipper",
+    )
     sp.set_defaults(func=cmd_watch)
+
+    sp = sub.add_parser("evidence", help="verify, scan, and write an evidence pack (zip) for an auditor")
+    common(sp)
+    sp.add_argument("-o", "--output", default="argus-evidence.zip", help="zip to write (default: argus-evidence.zip)")
+    sp.add_argument("--sign-key", metavar="KEY", help="also SSH-sign the pack's manifest with this private key")
+    sp.set_defaults(func=cmd_evidence)
 
     sp = sub.add_parser("peacock", help="scan and write a self-contained HTML report")
     common(sp)
@@ -713,6 +828,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("verify", help="check the baseline seal, its SSH signature, and the journal chain")
     common(sp, ignore=False)
     sp.add_argument("--witness", metavar="HEAD", help="journal head recorded earlier by `argus witness`")
+    sp.add_argument("--evidence", metavar="PACK.zip", help="check an evidence pack instead of a live baseline")
     sp.set_defaults(func=cmd_verify)
 
     sp = sub.add_parser("sign", help="SSH-sign an existing baseline (e.g. on a laptop, then copy the .sig back)")
@@ -753,6 +869,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return args.func(args)
     except SealBroken as exc:
+        fmt = _format(args)
+        if fmt in _MACHINE:
+            root = Path(getattr(args, "path", ".")).resolve()
+            sys.stdout.write(
+                siem.ndjson([siem.ecs_tampered(root, str(exc))]) if fmt == "ecs" else siem.cef_tampered(str(exc))
+            )
+            sys.stdout.flush()
         _err(f"{s('1;31', 'HERMES WAS HERE.')} {exc}.")
         _err("       The watcher was put to sleep. Trust nothing this baseline says.")
         return EXIT_HERMES
