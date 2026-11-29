@@ -85,6 +85,29 @@ class Changes:
         return out
 
 
+IGNORE_FILE = ".argusignore"
+
+
+def load_ignore_file(root: Path) -> List[str]:
+    """Read ``<root>/.argusignore``: one glob per line, ``#`` starts a comment.
+
+    This is only read when a baseline is *sealed*. Scans use the patterns stored
+    inside the sealed baseline, so an intruder can't append ``uploads/*`` to the
+    live file to make their web shell disappear.
+    """
+    path = Path(root) / IGNORE_FILE
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (FileNotFoundError, IsADirectoryError):
+        return []
+    out = []
+    for line in lines:
+        line = line.split("#", 1)[0].strip().rstrip("/")
+        if line:
+            out.append(line)
+    return out
+
+
 def is_ignored(rel: str, patterns: Iterable[str]) -> bool:
     """Match a forward-slash relative path against glob patterns.
 

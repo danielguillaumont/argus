@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.9", "3.12", "3.13"]
+        python: ["3.10", "3.12", "3.13"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -38,3 +38,6 @@ jobs:
           path: argus
           init: "true"
           key: ci-action-key
+      - name: action wrote its outputs
+        shell: bash
+        run: test -s argus.sarif && test -s argus-report.html && python -c "import json;assert json.load(open('argus.sarif'))['version']=='2.1.0'"
