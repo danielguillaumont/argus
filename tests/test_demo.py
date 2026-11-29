@@ -38,7 +38,10 @@ class TestDemo(unittest.TestCase):
             code, out, _ = self.run_demo("--report", str(report))
             self.assertEqual(code, 0)
             self.assertIn("<html", report.read_text(encoding="utf-8").lower())
-            self.assertIn(str(report), out)
+            # The tail names the report. Compare resolved paths: Windows runners give TEMP as an 8.3
+            # short path (RUNNER~1), and argus prints the long form.
+            shown = [ln.split("report:", 1)[1].strip() for ln in out.splitlines() if "report:" in ln]
+            self.assertEqual([Path(p).resolve() for p in shown], [report.resolve()])
 
     def test_attacks_and_churn_are_inert(self):
         """Every fixture is text with documentation-range IPs, per the project's safety rules."""
