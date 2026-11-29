@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "argus-fim"
+dynamic = ["version"]
+description = "A hundred-eyed file integrity monitor with tamper-sealed baselines."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+keywords = ["security", "file-integrity", "fim", "tripwire", "blue-team", "intrusion-detection"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+    "Topic :: System :: Monitoring",
+]
+
+[project.scripts]
+argus = "argus.cli:main"
+
+[tool.setuptools]
+packages = ["argus"]
+
+[tool.setuptools.dynamic]
+version = { attr = "argus.__version__" }
