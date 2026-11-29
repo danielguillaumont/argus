@@ -46,6 +46,7 @@ ignore = ["S101", "S404", "S603"]
 # Long CSS, SVG and regex literals read better unwrapped.
 "argus/peacock.py" = ["E501"]
 "argus/triage.py" = ["E501"]
+"argus/evidence.py" = ["E501"]  # the controls table and VERIFY.md template
 
 [tool.coverage.run]
 branch = true
