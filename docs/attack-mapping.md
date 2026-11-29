@@ -61,6 +61,8 @@ ATT&CK version 16. Import [`attack-coverage.json`](attack-coverage.json) into th
 | renamed to an executable extension | high | [T1036.008](https://attack.mitre.org/techniques/T1036/008/) Masquerading: Masquerade File Type |
 | new hidden file | medium | [T1564.001](https://attack.mitre.org/techniques/T1564/001/) Hide Artifacts: Hidden Files and Directories |
 | new ELF / PE / Mach-O binary | high | [T1105](https://attack.mitre.org/techniques/T1105/) Ingress Tool Transfer |
+| package or wheel file no longer matches its dpkg/rpm/RECORD manifest (provenance) | critical | [T1554](https://attack.mitre.org/techniques/T1554/) Compromise Host Software Binary |
+| `.pth` file in site-packages that no package installed (provenance) | high | [T1546](https://attack.mitre.org/techniques/T1546/) Event Triggered Execution |
 
 ## Limits
 
@@ -69,4 +71,4 @@ ATT&CK version 16. Import [`attack-coverage.json`](attack-coverage.json) into th
 - A technique on a finding means the change is *consistent with* that technique. It doesn't attribute
   the change to an actor.
 
-**29 techniques covered:** T1027.010, T1036.007, T1036.008, T1037.004, T1053.003, T1053.006, T1059.001, T1059.004, T1059.006, T1070.002, T1070.003, T1070.006, T1098.004, T1105, T1136.001, T1222.002, T1496, T1505, T1505.003, T1543.001, T1543.002, T1543.004, T1546.004, T1547.001, T1548.001, T1548.003, T1556.003, T1564.001, T1574.006
+**31 techniques covered:** T1027.010, T1036.007, T1036.008, T1037.004, T1053.003, T1053.006, T1059.001, T1059.004, T1059.006, T1070.002, T1070.003, T1070.006, T1098.004, T1105, T1136.001, T1222.002, T1496, T1505, T1505.003, T1543.001, T1543.002, T1543.004, T1546, T1546.004, T1547.001, T1548.001, T1548.003, T1554, T1556.003, T1564.001, T1574.006

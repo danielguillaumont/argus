@@ -61,3 +61,24 @@ jobs:
       - name: action wrote its outputs
         shell: bash
         run: test -s argus.sarif && test -s argus-report.html && python -c "import json;assert json.load(open('argus.sarif'))['version']=='2.1.0'"
+
+  # Real package databases, in throwaway environments only: these tamper with system files.
+  system-dpkg:
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update -qq && apt-get install -y -qq python3 >/dev/null
+      - name: provenance against the real dpkg database
+        env:
+          ARGUS_E2E_APT: nginx
+        run: python3 tests/system/dpkg_e2e.py
+
+  system-rpm:
+    runs-on: ubuntu-latest
+    container: fedora:41
+    steps:
+      - uses: actions/checkout@v4
+      - run: dnf -y -q install python3
+      - name: provenance against the real rpm database
+        run: python3 tests/system/rpm_e2e.py

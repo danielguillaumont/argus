@@ -27,7 +27,7 @@ python examples/attack_demo.py
 ## What makes it different
 
 Most "hash my files" tools stop at *these files changed*. argus covers the
-three things those tools usually miss.
+four things those tools usually miss.
 
 ### 1. A baseline the attacker can't quietly rewrite
 
@@ -79,6 +79,45 @@ $ argus log www
 Content signatures run on the first 512 KiB of each added or modified file,
 and only those. Unchanged files are never re-read for signatures.
 
+### 4. It knows *why* a file changed
+
+Run AIDE or Tripwire after `apt upgrade` and you get thousands of changed files to read past.
+argus asks the package managers and git first. A change that matches a trusted manifest is
+**explained** and drops to `info`; one that a manifest says is wrong is **contradicted**.
+
+| source | what argus reads | contradicted means |
+| --- | --- | --- |
+| dpkg (Debian, Ubuntu) | `/var/lib/dpkg/status`, `info/*.md5sums`, `info/*.list`, directly | a package file was swapped: **critical**, T1554 |
+| rpm (Fedora, RHEL, SUSE) | one `rpm -qa --qf` query | the same |
+| pip | every `*.dist-info/RECORD` in `site-packages` | an installed module was edited: **critical** |
+| git | the blob SHA-1s at `HEAD` | a tracked file was edited outside a commit: **high** |
+
+On a stock Ubuntu 24.04 container, `apt-get install nginx` after the baseline changes 69 files
+under `/usr`, and argus explains all 69. It's checked in CI on every PR
+([`tests/system/dpkg_e2e.py`](tests/system/dpkg_e2e.py)). What's left over is what
+maintainer scripts made, such as the `systemctl enable` link and the `rc*.d` links. Those are
+the same places an attacker would use, so argus leaves them for you to read.
+
+Here's a real Ubuntu 24.04 run. After the baseline, curl was installed with apt and one byte
+was appended to `/usr/bin/ls`:
+
+```text
+$ argus scan /usr
+argus  9917 files under watch, baseline sealed 2026-11-29T19:03:50Z
+   CRITICAL  ~ modified  bin/ls
+                         ELF executable binary
+                         no longer matches package coreutils 9.4-3ubuntu6.3 (dpkg)
+                         ATT&CK T1554
+       51 changes, worst: critical
+       50 explained by dpkg (hidden; --show-explained lists them)
+```
+
+An explanation can't hide malware. Content signatures still apply, so a web shell that arrives
+in a git commit is still critical. The manifests live on the watched box, so the baseline also
+seals every package's version and manifest hash. If a manifest is rewritten without a version
+bump, that's a critical finding of its own and argus won't use it to explain anything. Details
+are in [docs/provenance.md](docs/provenance.md).
+
 ## Install
 
 ```bash
@@ -98,11 +137,15 @@ python -m argus --help
 | `argus accept [PATH] FILE...` | approve specific changes into the baseline, so you don't have to reseal everything |
 | `argus verify [PATH]` | check the baseline seal and the journal chain without scanning |
 | `argus log [PATH]` | show the scan history and verify its chain |
+| `argus attack-layer` | write a MITRE ATT&CK Navigator layer of what argus covers (`--findings scan.json` maps one scan) |
 
 Shared flags: `-b/--baseline FILE` keeps the baseline somewhere other than
 `<path>/.argus/` (do this for real deployments), `-i/--ignore GLOB`
 (repeatable), `-e/--eyes N` sets the parallel hashers, and `--no-journal`
-skips recording the run.
+skips recording the run. `--no-provenance` stops argus asking dpkg, rpm, pip and git
+why files changed, `--sysroot DIR` reads the package database of a mounted image, and
+`--show-explained` lists the changes a package or commit accounts for instead of
+counting them.
 
 ### `.argusignore`
 
@@ -233,6 +276,10 @@ reseal with `argus init --force`. Both are recorded in the journal.
   tooling, and the heuristics (timestomping, double extensions, persistence
   paths) catch a lot of the rest. A careful adversary can still dodge content
   rules. They can't dodge the hash.
+- **Provenance trusts the box's own package database.** Root can rewrite it.
+  argus catches a manifest edited without a version bump, but not a forged version bump
+  *plus* a forged manifest. `--no-provenance` turns explanations off, and a baseline sealed
+  from a known-good image is your strongest reference.
 - argus never follows symlinks (it records the link target), so a planted
   `ln -s / loot` can't make it walk your whole disk.
 
@@ -247,8 +294,9 @@ python -m unittest discover -s tests -v
 python examples/attack_demo.py
 ```
 
-The suite has 40 tests. CI runs it on Linux, macOS, and Windows across Python
-3.10 to 3.13, plus the attack demo and the composite action.
+The suite has about 90 tests. CI runs it on Linux, macOS, and Windows across Python
+3.10 to 3.13, plus ruff, an 85% branch-coverage gate, the attack demo, the composite action,
+and provenance end-to-end tests against real dpkg (Ubuntu) and rpm (Fedora) containers.
 
 ## Lore
 

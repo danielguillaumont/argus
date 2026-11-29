@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import __version__, attack, journal, peacock, sarif
 from .core import DEFAULT_EYES, DEFAULT_IGNORES, Changes, diff, glance, load_ignore_file, snapshot
+from .provenance import Provenance
 from .seal import ArgusError, SealBroken, load_baseline, load_key, save_baseline
 from .triage import SEVERITIES, Finding, at_least, rule_techniques, triage, worst
 
@@ -145,6 +146,42 @@ def _load(args: argparse.Namespace):
 # --- commands -------------------------------------------------------------
 
 
+def _provenance(args: argparse.Namespace, root: Path) -> Provenance | None:
+    if getattr(args, "no_provenance", False):
+        return None
+    return Provenance.detect(root, getattr(args, "sysroot", None) or "/")
+
+
+def _triage(args, root: Path, changes: Changes, baseline, current, meta: dict) -> list[Finding]:
+    findings = triage(changes, baseline, current, root)
+    prov = _provenance(args, root)
+    if prov is not None:
+        findings = prov.apply(findings, current, meta.get("provenance"))
+    return findings
+
+
+def _explained(f: Finding) -> bool:
+    return bool(f.provenance) and f.provenance.get("verdict") == "explained"
+
+
+def _quiet(f: Finding) -> bool:
+    """Explained and nothing else to say: the package manager or a commit accounts for it."""
+    return _explained(f) and f.severity == "info"
+
+
+def _shown(findings: Sequence[Finding], args: argparse.Namespace) -> list[Finding]:
+    return list(findings) if getattr(args, "show_explained", False) else [f for f in findings if not _quiet(f)]
+
+
+def _print_explained(findings: Sequence[Finding], args: argparse.Namespace, s: _Style, pad: str = "       ") -> None:
+    quiet = [f for f in findings if _quiet(f)]
+    if not quiet:
+        return
+    by = ", ".join(sorted({f.provenance["source"] for f in quiet}))
+    tail = "" if getattr(args, "show_explained", False) else " (hidden; --show-explained lists them)"
+    _out(f"{pad}{s('32', f'{len(quiet)} explained by {by}')}{s('2', tail)}")
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     s = _Style(sys.stdout)
     root = _root(args.path)
@@ -157,11 +194,14 @@ def cmd_init(args: argparse.Namespace) -> int:
     errors: list[tuple[str, str]] = []
     t0 = time.perf_counter()
     records = snapshot(root, ignores, eyes=args.eyes, errors=errors)
-    save_baseline(bpath, root, records, ignores, key)
+    prov = _provenance(args, root)
+    save_baseline(bpath, root, records, ignores, key, prov.state(records) if prov else None)
     _journal(args, bpath, key, "reseal" if existed else "init", files=len(records))
     _print_errors(errors, s)
     _out(f"{s('1;36', 'argus')}  sealed {_plural(len(records), 'file')} in {time.perf_counter() - t0:.2f}s")
     _out(f"       baseline  {bpath}")
+    if prov:
+        _out(f"       provenance  {', '.join(prov.summary())}")
     return EXIT_CLEAN
 
 
@@ -170,7 +210,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
     root, bpath, key, meta, baseline, ignores = _load(args)
     errors: list[tuple[str, str]] = []
     current = snapshot(root, ignores, eyes=args.eyes, errors=errors)
-    findings = triage(diff(baseline, current), baseline, current, root)
+    findings = _triage(args, root, diff(baseline, current), baseline, current, meta)
     payload = _payload(root, meta, len(current), findings, errors)
 
     _journal(
@@ -190,9 +230,10 @@ def cmd_scan(args: argparse.Namespace) -> int:
         _out(f"{s('1;36', 'argus')}  {_plural(len(current), 'file')} under watch, baseline sealed {meta['created']}")
         _print_errors(errors, s)
         if findings:
-            _print_findings(findings, s)
+            _print_findings(_shown(findings, args), s)
             top = findings[0].severity
             _out(f"       {s('1', _plural(len(findings), 'change'))}, worst: {s(_SEV_STYLE[top], top)}")
+            _print_explained(findings, args, s)
         else:
             _out(f"       {s('1;32', 'all eyes open. no drift.')}")
 
@@ -251,7 +292,7 @@ def cmd_accept(args: argparse.Namespace) -> int:
             accepted.append(("dropped", rel))
         else:
             raise ArgusError(f"{raw}: not in the baseline or the tree")
-    save_baseline(bpath, root, baseline, meta.get("ignores", ignores), key)
+    save_baseline(bpath, root, baseline, meta.get("ignores", ignores), key, meta.get("provenance"))
     _journal(args, bpath, key, "accept", files=[r for _, r in accepted])
     for verb, rel in accepted:
         _out(f"  {s('32', verb)}  {rel}")
@@ -359,8 +400,9 @@ def cmd_watch(args: argparse.Namespace) -> int:
                         mode_changed=[m for m in changes.mode_changed if ("mode", *m) in fresh],
                         renamed=[r for r in changes.renamed if ("renamed", *r) in fresh],
                     )
-                    findings = triage(only, baseline, current, root)
-                    _print_findings(findings, s, prefix=f"{stamp}  ")
+                    findings = _triage(args, root, only, baseline, current, meta)
+                    _print_findings(_shown(findings, args), s, prefix=f"{stamp}  ")
+                    _print_explained(findings, args, s, pad=f"{stamp}  ")
                     _journal(
                         args,
                         bpath,
@@ -407,6 +449,10 @@ def build_parser() -> argparse.ArgumentParser:
                 "-e", "--eyes", type=int, default=DEFAULT_EYES, help=f"parallel hashers (default: {DEFAULT_EYES})"
             )
             sp.add_argument("--no-journal", action="store_true", help="don't record this run in the journal")
+            sp.add_argument(
+                "--no-provenance", action="store_true", help="don't ask dpkg, rpm, pip or git why files changed"
+            )
+            sp.add_argument("--sysroot", metavar="DIR", help="system root whose package database to read (default: /)")
 
     def alerting(sp: argparse.ArgumentParser) -> None:
         sp.add_argument(
@@ -417,6 +463,7 @@ def build_parser() -> argparse.ArgumentParser:
             help="exit 1 / fire hooks only at or above this severity: " + ", ".join(SEVERITIES),
         )
         sp.add_argument("--on-drift", metavar="CMD", help="shell command to run on drift; findings JSON on stdin")
+        sp.add_argument("--show-explained", action="store_true", help="also list changes a package or commit explains")
 
     sp = sub.add_parser("init", help="hash everything and seal a baseline")
     common(sp)

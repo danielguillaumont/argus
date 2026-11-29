@@ -70,7 +70,14 @@ def sign(payload: dict, key: bytes) -> str:
     return hmac.new(key, _canonical(payload), hashlib.sha256).hexdigest()
 
 
-def save_baseline(path: Path, root: Path, records: Snapshot, ignores: Sequence[str], key: bytes) -> dict:
+def save_baseline(
+    path: Path,
+    root: Path,
+    records: Snapshot,
+    ignores: Sequence[str],
+    key: bytes,
+    provenance: dict | None = None,
+) -> dict:
     payload = {
         "argus": FORMAT_VERSION,
         "root": str(Path(root).resolve()),
@@ -78,6 +85,8 @@ def save_baseline(path: Path, root: Path, records: Snapshot, ignores: Sequence[s
         "ignores": list(ignores),
         "files": {rel: rec.to_json() for rel, rec in sorted(records.items())},
     }
+    if provenance is not None:
+        payload["provenance"] = provenance
     doc = dict(payload, seal=sign(payload, key))
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

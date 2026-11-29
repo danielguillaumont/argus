@@ -58,6 +58,8 @@ border:1px solid var(--s);border-radius:6px;padding:2px 6px;text-align:center;al
 .ts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .t{font:11px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:0 6px;text-decoration:none}
 .t:hover{border-color:var(--ink)}
+.v{font:11px/1.6 ui-monospace,Menlo,Consolas,monospace;border-radius:6px;padding:0 6px;color:var(--bg);background:var(--muted)}
+.v.explained{background:var(--ok)}.v.contradicted,.v.forged{background:var(--critical)}
 .empty{padding:16px;color:var(--muted)}
 footer{color:var(--muted);font-size:12px;margin-top:40px}
 """
@@ -77,6 +79,10 @@ def _row(f: Finding) -> str:
         for t in f.techniques
         if t in attack.TECHNIQUES
     )
+    if f.provenance:
+        verdict = escape(f.provenance.get("verdict", ""))
+        who = escape(f"{f.provenance.get('source', '')}: {f.provenance.get('owner', '')}")
+        chips = f'<span class="v {verdict}" title="{who}">{verdict}</span>' + chips
     return (
         f'<div class="f" data-rank="{f.rank}"><span class="sev" style="--s:var(--{f.severity})">{f.severity}</span>'
         f'<div><div class="p"><i>{_KIND.get(f.kind, "?")}</i>{path}</div><ul class="r">{reasons}</ul>'

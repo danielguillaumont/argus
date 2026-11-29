@@ -1,0 +1,261 @@
+"""Provenance: *why* did a file change?
+
+Every other FIM reports an ``apt upgrade`` as 4,000 changed files. argus asks the package
+managers and git first. Each change gets a verdict:
+
+* **explained**: the new content matches a trusted manifest (a dpkg/rpm package, a pip
+  wheel's RECORD, or the git commit at HEAD). Ordinary churn drops to ``info``. Content
+  signatures still apply, so a web shell that arrives in a commit is still critical.
+* **contradicted**: a manifest owns the file and the new content does **not** match it. A
+  package or wheel file is ``critical`` (T1554, a compromised host binary); a git-tracked
+  file is ``high`` (edited in place, outside the deploy).
+* **edited conffile**: a package config file an admin changed. ``medium``, with the package named.
+* **unknown**: nobody owns it. Triage decides alone.
+
+The manifests live on the box being watched, so root can rewrite them. Two guards: the
+baseline seals each package's version and a hash of its manifest, so a manifest that changes
+without a version bump is itself a critical finding and explains nothing; and content
+signatures are never switched off by an explanation.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import os
+from collections.abc import Iterable
+from pathlib import Path
+
+from ..core import Snapshot
+from ..triage import Finding
+from .base import Entry
+from .dpkg import ADMIN as DPKG_ADMIN
+from .dpkg import Dpkg
+from .git import Git
+from .rpm import Rpm
+from .wheel import Wheels, site_dir
+
+__all__ = ["Entry", "Provenance"]
+
+_WINDOWS = os.name == "nt"
+_RPM_DBS = ("var/lib/rpm/", "usr/lib/sysimage/rpm/")
+
+
+def _b64(sha256_hex: str) -> str:
+    return base64.urlsafe_b64encode(bytes.fromhex(sha256_hex)).rstrip(b"=").decode("ascii")
+
+
+def _blob_sha(data: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
+
+
+class Provenance:
+    def __init__(
+        self,
+        root: Path,
+        sysroot: Path,
+        dpkg: Dpkg | None = None,
+        rpm: Rpm | None = None,
+        wheels: Wheels | None = None,
+        git: Git | None = None,
+    ) -> None:
+        self.root = Path(root)
+        self.sysroot = Path(sysroot)
+        self.dpkg, self.rpm, self.wheels, self.git = dpkg, rpm, wheels, git
+        try:
+            prefix = self.root.resolve().relative_to(self.sysroot.resolve()).as_posix()
+            self.sysprefix: str | None = "" if prefix == "." else prefix
+        except ValueError:
+            self.sysprefix = None
+
+    @classmethod
+    def detect(cls, root: Path, sysroot: Path | str = "/") -> Provenance:
+        root, sysroot = Path(root), Path(sysroot)
+        dpkg = rpm = None
+        if not _WINDOWS or sysroot != Path("/"):
+            try:
+                dpkg = Dpkg.detect(sysroot)
+            except OSError:
+                dpkg = None
+            rpm = Rpm.detect(sysroot) if dpkg is None and not _WINDOWS else None
+        return cls(root, sysroot, dpkg, rpm, Wheels(root), Git.detect(root))
+
+    # --- what the baseline remembers -------------------------------------
+
+    def summary(self) -> list[str]:
+        out = []
+        if self.dpkg:
+            out.append(f"dpkg ({len(self.dpkg.packages)} packages)")
+        if self.rpm:
+            out.append("rpm")
+        out.append("pip RECORD")
+        if self.git:
+            out.append(f"git {self.git.owner}")
+        return out
+
+    def _syspath(self, rel: str) -> str | None:
+        if self.sysprefix is None:
+            return None
+        return f"{self.sysprefix}/{rel}" if self.sysprefix else rel
+
+    def lookup(self, rel: str) -> Entry | None:
+        syspath = self._syspath(rel)
+        if syspath is not None:
+            for pkgdb in (self.dpkg, self.rpm):
+                entry = pkgdb.lookup(syspath) if pkgdb else None
+                if entry:
+                    return entry
+        if self.wheels:
+            entry = self.wheels.lookup(rel)
+            if entry:
+                return entry
+        return self.git.lookup(rel) if self.git else None
+
+    def state(self, files: Iterable[str] = ()) -> dict:
+        """Sealed into the baseline: package versions and manifest hashes, who owned each file, git HEAD."""
+        out: dict = {"packages": {}, "owners": {}}
+        for pkgdb in (self.dpkg, self.rpm):
+            if pkgdb:
+                out["packages"].update({f"{pkgdb.name}:{k}": v for k, v in pkgdb.state().items()})
+        owners: dict[str, list[str]] = {}
+        for rel in files:
+            entry = self.lookup(rel)
+            if entry and entry.source != "git":
+                owners.setdefault(f"{entry.source}:{entry.package}", []).append(rel)
+        out["owners"] = owners
+        if self.git:
+            out["git"] = self.git.state()
+        return out
+
+    # --- verdicts --------------------------------------------------------
+
+    def _matches(self, rel: str, entry: Entry, new: Snapshot) -> bool | None:
+        full = self.root / rel
+        if full.is_symlink() or entry.algo == "listed":
+            # A package's symlinks are vouched for by its file list; a listed path that's a regular file isn't.
+            return entry.algo == "listed" and full.is_symlink() or None
+        try:
+            if entry.algo == "none":
+                return True
+            if entry.algo == "sha256":
+                return rel in new and new[rel].sha256 == entry.digest
+            if entry.algo == "sha256-b64":
+                return rel in new and _b64(new[rel].sha256) == entry.digest
+            data = full.read_bytes()
+        except OSError:
+            return None
+        if entry.algo == "md5":
+            return hashlib.md5(data, usedforsecurity=False).hexdigest() == entry.digest
+        if entry.algo == "gitblob":
+            # A Windows checkout with autocrlf has CRLF on disk and LF in the blob.
+            return entry.digest in (_blob_sha(data), _blob_sha(data.replace(b"\r\n", b"\n")))
+        return None
+
+    def _cross_check(self, before: dict, findings: list[Finding]) -> tuple[set[str], set[str]]:
+        """Compare package states with the baseline. Returns (changed, forged) package keys."""
+        now = {}
+        for pkgdb in (self.dpkg, self.rpm):
+            if pkgdb:
+                now.update({f"{pkgdb.name}:{k}": v for k, v in pkgdb.state().items()})
+        then = before.get("packages", {})
+        changed = {k for k in then.keys() | now.keys() if then.get(k, [None])[0] != now.get(k, [None])[0]}
+        forged = {k for k in then.keys() & now.keys() if k not in changed and then[k][1] != now[k][1] and now[k][1]}
+        by_path = {f.path: f for f in findings}
+        for key in sorted(forged):
+            stem = key.split(":", 1)[1]
+            manifest = self.dpkg.manifest(stem) if self.dpkg else Path("/") / stem
+            try:
+                rel = manifest.resolve().relative_to(self.root.resolve()).as_posix()
+            except ValueError:
+                rel = manifest.as_posix()
+            reason = f"package manifest for {stem} changed but its version did not (rewritten to hide a modified file?)"
+            f = by_path.get(rel)
+            if f is None:
+                f = Finding("modified", rel, "critical", [reason])
+                findings.append(f)
+                by_path[rel] = f
+            else:
+                f.bump("critical", reason)
+            f.provenance = {"verdict": "forged", "source": key.split(":", 1)[0], "owner": stem}
+        return changed, forged
+
+    def _db_path(self, rel: str) -> str | None:
+        syspath = self._syspath(rel)
+        if syspath is None:
+            return None
+        if self.dpkg and syspath.startswith(DPKG_ADMIN + "/"):
+            return "dpkg"
+        if self.rpm and syspath.startswith(_RPM_DBS):
+            return "rpm"
+        return None
+
+    def apply(self, findings: list[Finding], new: Snapshot, before: dict | None) -> list[Finding]:
+        """Attach a verdict to every finding, adjusting severity. Returns the findings, resorted."""
+        before = before or {}
+        changed, forged = self._cross_check(before, findings)
+        forged_pkgs = {k.split(":", 1)[1] for k in forged}
+        owners_then = {rel: key for key, rels in before.get("owners", {}).items() for rel in rels}
+        old_head = before.get("git", {}).get("head")
+        old_tree: dict[str, str] | None = None
+
+        for f in findings:
+            if f.kind == "mode" or (f.provenance or {}).get("verdict") == "forged":
+                continue
+            db = self._db_path(f.path)
+            if db and not forged:
+                f.explain(f"explained: {db} package database update")
+                f.provenance = {"verdict": "explained", "source": db, "owner": "package database"}
+                continue
+            entry = self.lookup(f.path)
+
+            if f.kind == "removed":
+                then = owners_then.get(f.path)
+                if entry and entry.package not in forged_pkgs:
+                    what = "package" if entry.vouches else "tracked"
+                    f.bump("high", f"{what} file deleted, but {entry.source} {entry.owner} still lists it")
+                    f.provenance = {"verdict": "contradicted", "source": entry.source, "owner": entry.owner}
+                elif then and self._owner_gone(then, f.path, changed):
+                    f.explain(f"explained: removed with {then.replace(':', ' ', 1)}")
+                    f.provenance = {"verdict": "explained", "source": then.split(":", 1)[0], "owner": then}
+                elif self.git and old_head and old_head != self.git.head:
+                    if old_tree is None:
+                        old_tree = self.git.tree(old_head)
+                    if self.git.repo_path(f.path) in old_tree:
+                        f.explain(f"explained: deleted by a commit since {old_head[:7]}")
+                        f.provenance = {"verdict": "explained", "source": "git", "owner": self.git.owner}
+                continue
+
+            verdict = None
+            if entry and entry.package in forged_pkgs:
+                f.bump("high", f"owned by {entry.owner}, whose manifest was rewritten: argus can't vouch for it")
+            elif entry:
+                ok = self._matches(f.path, entry, new)
+                if ok:
+                    verdict = "explained"
+                    how = "symlink shipped by" if entry.algo == "listed" else "matches"
+                    f.explain(f"explained: {how} {entry.source} {entry.owner}")
+                elif ok is False and entry.conffile:
+                    verdict = "edited-conffile"
+                    f.bump("medium", f"config file of {entry.owner}, edited since the package installed it")
+                elif ok is False and entry.vouches:
+                    verdict = "contradicted"
+                    f.bump("critical", f"no longer matches package {entry.owner} ({entry.source})", ("T1554",))
+                elif ok is False:
+                    verdict = "contradicted"
+                    f.bump("high", f"tracked file differs from git {entry.owner} (edited outside a commit)")
+                if verdict:
+                    f.provenance = {"verdict": verdict, "source": entry.source, "owner": entry.owner}
+            if verdict != "explained" and f.path.endswith(".pth") and site_dir(f.path):
+                f.bump("high", ".pth file in site-packages that no package installed (runs at every Python start)",
+                       ("T1546",))  # fmt: skip
+
+        findings.sort(key=lambda f: (-f.rank, f.path))
+        return findings
+
+    def _owner_gone(self, owner_key: str, rel: str, changed: set[str]) -> bool:
+        """True if the package or wheel that owned a file at baseline time was upgraded or removed."""
+        source, _, package = owner_key.partition(":")
+        if source == "python":
+            site = site_dir(rel)
+            return site is not None and not (self.root / site / package).is_dir()
+        return owner_key in changed
