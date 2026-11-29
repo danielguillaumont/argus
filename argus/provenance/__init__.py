@@ -253,9 +253,6 @@ class Provenance:
                     f.bump("high", f"tracked file differs from git {entry.owner} (edited outside a commit)")
                 if verdict:
                     f.provenance = {"verdict": verdict, "source": entry.source, "owner": entry.owner}
-            if verdict != "explained" and f.path.endswith(".pth") and site_dir(f.path):
-                f.bump("high", ".pth file in site-packages that no package installed (runs at every Python start)",
-                       ("T1546",))  # fmt: skip
 
         findings.sort(key=lambda f: (-f.rank, f.path))
         return findings

@@ -14,6 +14,7 @@ MITRE ATT&CK technique it points to:
 
 from __future__ import annotations
 
+import bisect
 import fnmatch
 import gzip
 import hashlib
@@ -203,6 +204,7 @@ PATH_RULES: tuple[PathRule, ...] = (
     ),
 )
 
+_SITE_DIRS = frozenset({"site-packages", "dist-packages"})
 _LOG_NAMES = frozenset({"wtmp", "btmp", "utmp", "lastlog", "auth.log", "secure", "syslog", "messages"})
 _HISTORY_NAMES = frozenset(
     {".bash_history", ".zsh_history", ".python_history", ".sh_history", "ConsoleHost_history.txt"}
@@ -290,6 +292,8 @@ def _check_name(f: Finding, path: str) -> None:
             break
     if f.kind == "added" and name.startswith(".") and len(name) > 1:
         f.bump("medium", "new hidden file", ("T1564.001",))
+    if f.kind != "removed" and name.endswith(".pth") and _SITE_DIRS & set(path.split("/")[:-1]):
+        f.bump("high", ".pth file in site-packages (runs at every Python start)", ("T1546",))
 
 
 def _check_content(f: Finding, full: Path) -> None:
@@ -320,24 +324,49 @@ def _check_mode(f: Finding, old: int, new: int) -> None:
 
 # A file written during the seal itself can carry an mtime a moment before ``created``.
 _BACKDATE_SLACK_NS = 120 * 10**9
+# A release unpacked with ``tar x``/``unzip``/``cp -p``/``rsync -a`` lands as many new files with old
+# mtimes and ctimes seconds apart. An implant is usually one or two files.
+_BATCH_MIN = 20
+_BATCH_WINDOW_NS = 60 * 10**9
 
 
-def _check_backdated(f: Finding, rec: FileRecord, since_ns: int | None) -> None:
+def _backdated(rec: FileRecord, since_ns: int | None) -> bool:
+    return bool(since_ns and rec.ctime_ns) and rec.ctime_ns >= since_ns and rec.mtime_ns < since_ns - _BACKDATE_SLACK_NS
+
+
+def _batches(added: list[str], new: Snapshot, since_ns: int | None) -> dict[str, int]:
+    """New files with preserved old mtimes that arrived in a burst: ``{path: files in its burst}``."""
+    cands = sorted((new[p].ctime_ns, p) for p in added if _backdated(new[p], since_ns))
+    times = [t for t, _ in cands]
+    out = {}
+    for t, p in cands:
+        n = bisect.bisect_right(times, t + _BATCH_WINDOW_NS) - bisect.bisect_left(times, t - _BATCH_WINDOW_NS)
+        if n >= _BATCH_MIN:
+            out[p] = n
+    return out
+
+
+def _check_backdated(f: Finding, rec: FileRecord, since_ns: int | None, batch: int = 0) -> None:
     """A file that's new since the seal but claims an mtime from before it.
 
     ``touch -d`` and ``touch -r`` set mtime. The kernel sets ctime to *now* and userspace
     can't change it. So a new file whose mtime predates the baseline and whose ctime doesn't
     was backdated, or copied in with timestamps preserved (``cp -p``, ``tar x``, ``rsync -a``).
     """
-    if not since_ns or not rec.ctime_ns:
+    if not _backdated(rec, since_ns):
         return
-    if rec.ctime_ns >= since_ns and rec.mtime_ns < since_ns - _BACKDATE_SLACK_NS:
-        claimed = datetime.fromtimestamp(rec.mtime_ns / 1e9, timezone.utc).strftime("%Y-%m-%d")
+    if batch:
+        # Signatures, names and setuid checks still apply to every file in the burst.
         f.bump(
-            "high",
-            f"new since the baseline, but its mtime claims {claimed}: backdated (or copied with preserved times)",
-            ("T1070.006",),
+            "low", f"one of {batch} new files copied in with their old timestamps within a minute (an unpacked archive)"
         )
+        return
+    claimed = datetime.fromtimestamp(rec.mtime_ns / 1e9, timezone.utc).strftime("%Y-%m-%d")
+    f.bump(
+        "high",
+        f"new since the baseline, but its mtime claims {claimed}: backdated (or copied with preserved times)",
+        ("T1070.006",),
+    )
 
 
 def is_log(path: str) -> bool:
@@ -427,10 +456,11 @@ def triage(
         _check_content(f, root / path)
         findings.append(f)
 
+    batches = _batches(changes.added, new, since_ns)
     for path in changes.added:
         f = Finding("added", path, "low", ["new file"])
         rec = new[path]
-        _check_backdated(f, rec, since_ns)
+        _check_backdated(f, rec, since_ns, batches.get(path, 0))
         _check_name(f, path)
         if not is_log(path):
             _check_content(f, root / path)
