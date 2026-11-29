@@ -84,7 +84,9 @@ class TestFollowups(Base):
             b.write_text(b.read_text().replace("index.php", "index.phq"))
 
         with mock.patch("argus.cli.time.sleep", tamper):
-            code, _, err = self.run_cli("watch", str(self.root), "--ticks", "3", "--interval", "0", "--deep-every", "1")
+            code, _, err = self.run_cli(
+                "watch", str(self.root), "--ticks", "3", "--interval", "0", "--deep-every", "1", "--realtime", "off"
+            )
         self.assertEqual(code, cli.EXIT_HERMES)
         entries, problem = journal.verify(self.root / ".argus" / "journal.jsonl", load_key())
         self.assertIsNone(problem)
