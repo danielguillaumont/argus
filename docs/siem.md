@@ -71,7 +71,7 @@ it runs a fresh scan, journals it, and writes one zip:
 | path | what |
 | --- | --- |
 | `baseline/baseline.json` (+ `.sig`, `allowed_signers`) | the sealed baseline as it stands |
-| `journal/journal.jsonl` | the full hash-chained history, including the scan that made this pack |
+| `baseline/journal.jsonl` | the full hash-chained history, including the scan that made this pack |
 | `scan/findings.json`, `.sarif`, `.ecs.ndjson`, `report.html`, `attack-layer.json` | this scan, in every format |
 | `pack.json` | machine-readable facts: journal head, scan cadence (checks in the last 30 days, longest gap), severities |
 | `controls.md` | which file evidences PCI DSS v4.0.1 11.5.2, 10.3.4, 10.7.2, NIST 800-53 SI-7(1)(2)(6)(8), AU-9(3), SOC 2 CC7.1, HIPAA 164.312(c) |

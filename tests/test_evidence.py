@@ -53,6 +53,19 @@ class TestEvidence(Pack):
         self.assertIn("baseline seal intact", out)
         self.assertIn("journal chain intact (3 entries", out)
 
+    def test_extracted_pack_verifies_with_plain_verify(self):
+        """The plan's acceptance criterion: `argus verify` works on the extracted pack."""
+        self.make()
+        out_dir = self.tmp / "extracted"
+        with zipfile.ZipFile(self.zip) as zf:
+            zf.extractall(out_dir)
+            head = json.loads(zf.read("pack.json"))["journal"]["head"]
+        code, out, err = self.run_cli("verify", "-b", str(out_dir / "baseline" / "baseline.json"), "--witness", head)
+        self.assertEqual(code, cli.EXIT_CLEAN, err)
+        self.assertIn("baseline seal intact", out)
+        self.assertIn("journal chain intact (3 entries)", out)
+        self.assertIn("journal still holds the witnessed head 3", out)
+
     def test_contents(self):
         self.make()
         with zipfile.ZipFile(self.zip) as zf:
@@ -66,7 +79,7 @@ class TestEvidence(Pack):
             for line in manifest.splitlines():  # `sha256sum -c` format
                 digest, name = line.split("  ", 1)
                 self.assertEqual(hashlib.sha256(zf.read(name)).hexdigest(), digest)
-        for name in ("baseline/baseline.json", "journal/journal.jsonl", "scan/report.html", "scan/findings.sarif",
+        for name in ("baseline/baseline.json", "baseline/journal.jsonl", "scan/report.html", "scan/findings.sarif",
                      "scan/attack-layer.json", "VERIFY.md", "controls.md", "MANIFEST.sha256.mac"):  # fmt: skip
             self.assertIn(name, names)
         self.assertEqual(pack["format"], "argus-evidence/1")
@@ -111,7 +124,7 @@ class TestEvidence(Pack):
         self.assertEqual(code, cli.EXIT_HERMES)
         self.assertIn("scan/innocent.txt", err)
         missing = self.tmp / "missing.zip"
-        rewrite(self.zip, missing, drop={"journal/journal.jsonl"})
+        rewrite(self.zip, missing, drop={"baseline/journal.jsonl"})
         code, _, err = self.verify(missing)
         self.assertEqual(code, cli.EXIT_HERMES)
         self.assertIn("missing from the pack", err)

@@ -3,7 +3,8 @@
 ``argus evidence pack.zip`` verifies the baseline and journal, runs a fresh scan, and bundles:
 
 * ``baseline/``: the sealed baseline, its SSH signature and allowed-signers file if present
-* ``journal/journal.jsonl``: the full hash-chained history
+* ``baseline/journal.jsonl``: the full hash-chained history, next to the baseline so a plain
+  ``argus verify -b baseline/baseline.json`` works on the extracted pack
 * ``scan/``: this scan as JSON, SARIF, ECS NDJSON and the HTML report
 * ``pack.json``: the facts in machine-readable form (journal head, scan cadence, severities)
 * ``controls.md``: which compliance controls each file evidences
@@ -70,17 +71,17 @@ whoever writes up the assessment, not a certification: your assessor decides wha
 
 | Framework | Control | What it asks | Evidence in this pack |
 | --- | --- | --- | --- |
-| PCI DSS v4.0.1 | 11.5.2 | A change-detection mechanism alerts on unauthorized modification of critical files, with comparisons at least weekly | `scan/` (this comparison), `pack.json` → `cadence` (how often comparisons ran, longest gap), `journal/` (every past comparison) |
-| PCI DSS v4.0.1 | 10.3.4 | File integrity monitoring on audit logs, so existing log data can't change without an alert | `scan/findings.json`: logs are append-aware, and a rewritten, shrunk or deleted log is `high` (T1070.002). `journal/` is itself an append-only, hash-chained log |
-| PCI DSS v4.0.1 | 10.7.2 | Failures of critical security controls are detected and alerted | `journal/`: `alive` entries from `argus watch` and the scan cadence; `argus heartbeat` alerts when they stop |
+| PCI DSS v4.0.1 | 11.5.2 | A change-detection mechanism alerts on unauthorized modification of critical files, with comparisons at least weekly | `scan/` (this comparison), `pack.json` → `cadence` (how often comparisons ran, longest gap), `baseline/journal.jsonl` (every past comparison) |
+| PCI DSS v4.0.1 | 10.3.4 | File integrity monitoring on audit logs, so existing log data can't change without an alert | `scan/findings.json`: logs are append-aware, and a rewritten, shrunk or deleted log is `high` (T1070.002). `baseline/journal.jsonl` is itself an append-only, hash-chained log |
+| PCI DSS v4.0.1 | 10.7.2 | Failures of critical security controls are detected and alerted | `baseline/journal.jsonl`: `alive` entries from `argus watch` and the scan cadence; `argus heartbeat` alerts when they stop |
 | NIST SP 800-53 r5 | SI-7 | Integrity verification of software, firmware and information | `baseline/baseline.json` (sealed hashes of every watched file), `scan/` |
-| NIST SP 800-53 r5 | SI-7(1) | Integrity checks at startup, at transitions, or at a set frequency | `pack.json` → `cadence`, `journal/` |
+| NIST SP 800-53 r5 | SI-7(1) | Integrity checks at startup, at transitions, or at a set frequency | `pack.json` → `cadence`, `baseline/journal.jsonl` |
 | NIST SP 800-53 r5 | SI-7(2) | Automated notification when integrity verification finds discrepancies | `scan/findings.ecs.ndjson` (SIEM events), `--on-drift` hooks, `deploy/sigma/` rules |
 | NIST SP 800-53 r5 | SI-7(6) | Cryptographic mechanisms to detect unauthorized changes | SHA-256 per file, HMAC-SHA256 seal on the baseline, optional SSH signature (`baseline/baseline.json.sig`) |
-| NIST SP 800-53 r5 | SI-7(8) | Audit records for integrity violations | `journal/journal.jsonl` (every scan with its worst severity and a digest of its findings) |
-| NIST SP 800-53 r5 | AU-9(3) | Cryptographic protection of audit information | `journal/` is an HMAC hash chain; `pack.json` → `journal.head` is the witness |
+| NIST SP 800-53 r5 | SI-7(8) | Audit records for integrity violations | `baseline/journal.jsonl` (every scan with its worst severity and a digest of its findings) |
+| NIST SP 800-53 r5 | AU-9(3) | Cryptographic protection of audit information | `baseline/journal.jsonl` is an HMAC hash chain; `pack.json` → `journal.head` is the witness |
 | AICPA SOC 2 (TSC 2017, rev. 2022) | CC7.1 | Detection and monitoring procedures identify configuration changes that introduce vulnerabilities | `scan/` triaged by severity and ATT&CK technique, with package-manager provenance |
-| HIPAA Security Rule | 164.312(c)(1), (c)(2) | Protect ePHI from improper alteration or destruction, and corroborate it hasn't been altered | `baseline/`, `scan/`, `journal/` for the watched tree |
+| HIPAA Security Rule | 164.312(c)(1), (c)(2) | Protect ePHI from improper alteration or destruction, and corroborate it hasn't been altered | `baseline/`, `scan/`, `baseline/journal.jsonl` for the watched tree |
 """
 
 
@@ -127,7 +128,14 @@ argus verify --evidence {pack["name"]} --allowed-signers YOUR_allowed_signers
 ```
 
 This checks the manifest, re-verifies the baseline's HMAC seal and SSH signature, and walks the
-journal's hash chain from the copies inside the pack. Use your own allowed-signers file. The one
+journal's hash chain from the copies inside the pack. The extracted pack works with a plain
+`argus verify` too, because the journal sits next to the baseline:
+
+```bash
+argus verify -b pack/baseline/baseline.json --allowed-signers YOUR_allowed_signers --witness {j["head"]}
+```
+
+Both need the argus key (`ARGUS_KEY`) for the HMAC seal; the SSH signature needs only the public key. Use your own allowed-signers file. The one
 in `baseline/` shows which key the operator trusted; it doesn't prove anything by itself.
 
 ## 3. The journal wasn't cut short later
@@ -167,7 +175,7 @@ def build(
     if allowed_signers:
         files["baseline/allowed_signers"] = Path(allowed_signers).read_bytes()
     jpath = journal.journal_path(bpath)
-    files["journal/journal.jsonl"] = jpath.read_bytes() if jpath.exists() else b""
+    files["baseline/journal.jsonl"] = jpath.read_bytes() if jpath.exists() else b""
     for name, data in artifacts.items():
         files[f"scan/{name}"] = data.encode("utf-8") if isinstance(data, str) else data
 
@@ -275,7 +283,7 @@ def verify(
         bdir.mkdir()
         bpath = bdir / "baseline.json"
         bpath.write_bytes(zf.read("baseline/baseline.json"))
-        (bdir / "journal.jsonl").write_bytes(zf.read("journal/journal.jsonl"))
+        (bdir / "journal.jsonl").write_bytes(zf.read("baseline/journal.jsonl"))
         if "baseline/baseline.json.sig" in names:
             (bdir / "baseline.json.sig").write_bytes(zf.read("baseline/baseline.json.sig"))
         pack = json.loads(zf.read("pack.json"))
