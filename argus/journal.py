@@ -53,6 +53,34 @@ def append(path: Path, key: bytes, event: str, **fields) -> dict:
     return entry
 
 
+def head(entries: list[dict]) -> str:
+    """The chain head as ``<count>:<mac of the last entry>``: what a witness records."""
+    return f"{len(entries)}:{entries[-1]['mac'] if entries else GENESIS}"
+
+
+def check_witness(entries: list[dict], witness: str) -> str | None:
+    """Compare the journal with a head recorded earlier. Returns the problem, or None.
+
+    The chain alone can't show that entries were cut off the *end*. A witness kept somewhere
+    else can: the journal must still contain that many entries, and the entry at that position
+    must still carry the same MAC.
+    """
+    count, sep, mac = witness.strip().partition(":")
+    if not sep or not count.isdigit() or len(mac) != 64:
+        return f"witness {witness!r} is not <count>:<64 hex>"
+    n = int(count)
+    if n > len(entries):
+        return f"journal truncated: the witness saw {n} entries, only {len(entries)} remain"
+    seen = entries[n - 1]["mac"] if n else GENESIS
+    if seen != mac:
+        return f"journal rewritten: entry {n} no longer matches the witness"
+    return None
+
+
+def last_event(entries: list[dict], events: tuple[str, ...]) -> dict | None:
+    return next((e for e in reversed(entries) if e.get("event") in events), None)
+
+
 def verify(path: Path, key: bytes) -> tuple[list[dict], str | None]:
     """Return ``(entries, problem)``. ``problem`` is None when the chain is intact."""
     path = Path(path)
