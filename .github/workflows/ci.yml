@@ -82,3 +82,29 @@ jobs:
       - run: dnf -y -q install python3
       - name: provenance against the real rpm database
         run: python3 tests/system/rpm_e2e.py
+
+  # The published numbers, rerun on every push. Fails if argus misses a planted attack.
+  bench:
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update -qq && apt-get install -y -qq python3 aide curl >/dev/null
+      - name: corpus, throughput, inotify time-to-alert, real WordPress
+        run: python3 bench/run.py --wordpress https://wordpress.org/latest.tar.gz --json bench-ci.json
+      - name: head-to-head with AIDE (stock Ubuntu config)
+        run: python3 bench/headtohead.py --out headtohead-ci.json
+      - name: no missed attacks
+        run: |
+          python3 - <<'PY'
+          import json
+          c = json.load(open("bench-ci.json"))["corpus"]
+          h = json.load(open("headtohead-ci.json"))["argus"]
+          assert c["detected"] == c["attacks"], c["rows"]
+          assert h["attacks_found"] == 3, h
+          print(f"corpus {c['detected']}/{c['attacks']}, head-to-head {h['attacks_found']}/3")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-results
+          path: "*-ci.json"

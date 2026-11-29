@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.0
+
+- **Benchmarks you can rerun.** `bench/run.py` measures a deterministic corpus (a web host's week
+  of churn with 16 inert attacks hidden in it), hashing throughput, inotify time-to-alert, and
+  false positives on a real WordPress release. `bench/headtohead.py` runs AIDE and argus on the
+  same Ubuntu filesystem through an `apt-get install nginx` with three attacks planted. CI reruns
+  both, and `tests/test_bench.py` fails if the README numbers go stale or an attack is missed.
+- **Unpacked archives aren't backdating.** 20 or more new files with preserved timestamps
+  arriving within a minute (`tar x`, `cp -p`, `rsync -a`) stay `low`. Signatures still run on every
+  one. Before this, unpacking WordPress raised 3,785 `high` findings.
+- **Anchored ignores.** `/proc` in `-i` or `.argusignore` matches only at the watched root.
+- **Packages enabling their own services** (`*.wants/x.service` linking to a unit that a
+  just-installed package ships) are explained instead of `high`.
+- apt's `var/log/apt/eipp.log.xz`, which apt rewrites on every run, is no longer reported as a
+  scrubbed log.
+- A `.pth` file in `site-packages` is `high` even with `--no-provenance` (it was only caught with
+  provenance on).
+
 ## 0.6.0
 
 - **SSH-signed baselines.** `init --sign-key KEY` writes `baseline.json.sig` with

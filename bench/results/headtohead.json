@@ -1,0 +1,40 @@
+{
+  "os": "Ubuntu 24.04.5 LTS",
+  "packages": "nginx",
+  "aide": {
+    "version": "0.18.6",
+    "reported": 288,
+    "attacks_found": 3,
+    "ranks": [
+      221,
+      260,
+      50
+    ],
+    "check_s": 215.4
+  },
+  "argus": {
+    "version": "0.7.0",
+    "reported": 195,
+    "shown": 31,
+    "high_or_worse": 4,
+    "explained": 166,
+    "attacks_found": 3,
+    "ranks": [
+      2,
+      1,
+      4
+    ],
+    "severities": [
+      "critical",
+      "critical",
+      "high"
+    ],
+    "scan_s": 18.4,
+    "high_paths": [
+      "/usr/bin/yes",
+      "/var/www/html/wp-thumb.php",
+      "/etc/pam.d/common-auth",
+      "/root/.ssh/authorized_keys"
+    ]
+  }
+}

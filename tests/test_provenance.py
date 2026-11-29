@@ -211,6 +211,35 @@ class TestDpkg(Fixture):
         self.assertIsNone(found["usr/sbin/tc"].provenance)
         self.assertEqual(found["usr/sbin/tc"].severity, "high")
 
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_package_enabling_its_own_unit_is_explained(self):
+        unit = b"[Service]\nExecStart=/usr/sbin/nginx\n"
+        self.install("nginx", "1.24", {"usr/sbin/nginx": ELF + b"nginx", "usr/lib/systemd/system/nginx.service": unit})
+        wants = self.sys / "etc/systemd/system/multi-user.target.wants"
+        wants.mkdir(parents=True)
+        os.symlink("/usr/lib/systemd/system/nginx.service", wants / "nginx.service")
+        self.put("var/lib/systemd/deb-systemd-helper-enabled/multi-user.target.wants/nginx.service", b"")
+        found = self.check()
+        link = found["etc/systemd/system/multi-user.target.wants/nginx.service"]
+        self.assertEqual(link.severity, "low")
+        self.assertEqual(link.provenance["verdict"], "explained")
+        self.assertIn("enables nginx.service, shipped by dpkg nginx 1.24", link.reasons[0])
+        state = found["var/lib/systemd/deb-systemd-helper-enabled/multi-user.target.wants/nginx.service"]
+        self.assertEqual(state.severity, "low")
+
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_enabling_an_unchanged_package_unit_is_not_explained(self):
+        """sudo didn't change since the baseline, so nothing vouches for whoever enabled its unit."""
+        self.install("sudo", "1.9.15", {"usr/bin/sudo": ELF + b"sudo", "usr/lib/systemd/system/sudo.service": b"x"})
+        self.seal()
+        wants = self.sys / "etc/systemd/system/multi-user.target.wants"
+        wants.mkdir(parents=True)
+        os.symlink("/usr/lib/systemd/system/sudo.service", wants / "sudo.service")
+        self.put("etc/systemd/system/multi-user.target.wants/evil.service", b"[Service]\nExecStart=/tmp/x\n")
+        found = self.check()
+        self.assertEqual(found["etc/systemd/system/multi-user.target.wants/sudo.service"].severity, "high")
+        self.assertEqual(found["etc/systemd/system/multi-user.target.wants/evil.service"].severity, "high")
+
 
 class TestDpkgCache(Fixture):
     def setUp(self):
@@ -235,6 +264,10 @@ class TestDpkgCache(Fixture):
         with mock.patch.object(dpkg, "time") as clock:
             clock.time_ns.return_value = time.time_ns() + 10 * 10**9
             cached = dpkg.Dpkg.load(self.sys)
+        # The kernel stamps file times from a coarse clock (a few ms). A same-size rewrite inside the
+        # same tick as the original write is indistinguishable by stat. A real attacker's rewrite
+        # comes after the cache was filled, so let one tick pass, as it would.
+        time.sleep(0.05)
         self.install("coreutils", "9.4-3", {"usr/bin/ls": ELF + b"ls2"})
         self.assertIsNot(dpkg.Dpkg.load(self.sys), cached)
 
