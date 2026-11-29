@@ -1,0 +1,60 @@
+"""SARIF 2.1.0 output, so findings show up in GitHub code scanning (and any SARIF viewer)."""
+
+from __future__ import annotations
+
+from typing import Dict, List, Sequence
+
+from . import __version__
+from .triage import Finding
+
+_LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
+# GitHub sorts and labels security alerts by this score (critical >= 9.0, high >= 7.0, medium >= 4.0).
+_SCORE = {"critical": "9.5", "high": "8.0", "medium": "5.0", "low": "3.0", "info": "1.0"}
+_RULES = {
+    "added": "a file appeared that is not in the sealed baseline",
+    "modified": "a file's contents differ from the sealed baseline",
+    "removed": "a file in the sealed baseline is gone",
+    "renamed": "a file moved without its contents changing",
+    "mode": "a file's permission bits changed",
+}
+
+
+def render(findings: Sequence[Finding]) -> Dict:
+    rules: List[Dict] = []
+    index: Dict[str, int] = {}
+    results: List[Dict] = []
+
+    for f in findings:
+        rule_id = f"argus/{f.kind}/{f.severity}"
+        if rule_id not in index:
+            index[rule_id] = len(rules)
+            rules.append({
+                "id": rule_id,
+                "name": f"{f.severity.title()}{f.kind.title()}File",
+                "shortDescription": {"text": f"{f.severity} drift: {_RULES[f.kind]}"},
+                "defaultConfiguration": {"level": _LEVEL[f.severity]},
+                "properties": {"security-severity": _SCORE[f.severity], "tags": ["security", "integrity"]},
+            })
+        moved = f" (was {f.old_path})" if f.old_path else ""
+        results.append({
+            "ruleId": rule_id,
+            "ruleIndex": index[rule_id],
+            "level": _LEVEL[f.severity],
+            "message": {"text": f"{f.kind}{moved}: " + "; ".join(f.reasons)},
+            "locations": [{"physicalLocation": {"artifactLocation": {"uri": f.path, "uriBaseId": "%SRCROOT%"}}}],
+            "properties": {"severity": f.severity},
+        })
+
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "argus",
+                "version": __version__,
+                "informationUri": "https://github.com/danielguillaumont/argus",
+                "rules": rules,
+            }},
+            "results": results,
+        }],
+    }

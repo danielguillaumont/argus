@@ -13,8 +13,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
-from . import __version__, journal, peacock
-from .core import DEFAULT_EYES, DEFAULT_IGNORES, Changes, diff, glance, snapshot
+from . import __version__, journal, peacock, sarif
+from .core import DEFAULT_EYES, DEFAULT_IGNORES, Changes, diff, glance, load_ignore_file, snapshot
 from .seal import ArgusError, SealBroken, load_baseline, load_key, save_baseline
 from .triage import SEVERITIES, Finding, at_least, triage, worst
 
@@ -141,7 +141,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     existed = bpath.exists()
     if existed and not args.force:
         raise ArgusError(f"baseline already exists at {bpath} (use --force to reseal, or `argus accept`)")
-    ignores = list(DEFAULT_IGNORES) + list(args.ignore or [])
+    ignores = list(DEFAULT_IGNORES) + load_ignore_file(root) + list(args.ignore or [])
     key = load_key(create=True)
     errors: List[Tuple[str, str]] = []
     t0 = time.perf_counter()
@@ -182,6 +182,11 @@ def cmd_scan(args: argparse.Namespace) -> int:
                                      encoding="utf-8")
         if not args.json:
             _out(f"       report    {args.report}")
+
+    if getattr(args, "sarif", None):
+        Path(args.sarif).write_text(json.dumps(sarif.render(findings), indent=2), encoding="utf-8")
+        if not args.json:
+            _out(f"       sarif     {args.sarif}")
 
     failing = at_least(findings, args.fail_on)
     if failing:
@@ -305,6 +310,8 @@ def cmd_watch(args: argparse.Namespace) -> int:
                 reported = keys
             last_glance = look
             tick += 1
+            if args.ticks and tick >= args.ticks:
+                return EXIT_DRIFT if reported else EXIT_CLEAN
             time.sleep(args.interval)
     except KeyboardInterrupt:
         _out(f"\n{s('1;36', 'argus')}  eyes closed.")
@@ -347,6 +354,7 @@ def build_parser() -> argparse.ArgumentParser:
     alerting(sp)
     sp.add_argument("--json", action="store_true", help="machine-readable output")
     sp.add_argument("--report", metavar="FILE.html", help="also write an HTML report")
+    sp.add_argument("--sarif", metavar="FILE.sarif", help="also write SARIF 2.1.0 (GitHub code scanning)")
     sp.set_defaults(func=cmd_scan)
 
     sp = sub.add_parser("watch", help="keep watching and report drift as it happens")
@@ -354,6 +362,7 @@ def build_parser() -> argparse.ArgumentParser:
     alerting(sp)
     sp.add_argument("-n", "--interval", type=float, default=2.0, help="seconds between looks (default: 2)")
     sp.add_argument("--deep-every", type=int, default=30, help="full re-hash every N ticks (default: 30)")
+    sp.add_argument("--ticks", type=int, default=0, help="stop after N ticks (default: 0, run until Ctrl-C)")
     sp.set_defaults(func=cmd_watch)
 
     sp = sub.add_parser("peacock", help="scan and write a self-contained HTML report")

@@ -1,5 +1,10 @@
 # argus
 
+[![ci](https://github.com/danielguillaumont/argus/actions/workflows/ci.yml/badge.svg)](https://github.com/danielguillaumont/argus/actions/workflows/ci.yml)
+![python](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)
+![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
+![license](https://img.shields.io/badge/license-MIT-lightgrey)
+
 **A hundred-eyed file integrity monitor that tells you which changes are an attack.**
 
 `argus` fingerprints every file in a directory, seals that baseline with an
@@ -103,8 +108,8 @@ python -m argus --help
 | command | what it does |
 | --- | --- |
 | `argus init [PATH]` | hash everything and seal a baseline (`--force` reseals) |
-| `argus scan [PATH]` | compare against the baseline and triage (`--json`, `--report out.html`) |
-| `argus watch [PATH]` | keep watching and print new drift as it happens |
+| `argus scan [PATH]` | compare against the baseline and triage (`--json`, `--report out.html`, `--sarif out.sarif`) |
+| `argus watch [PATH]` | keep watching and print new drift as it happens (`--ticks N` for a bounded run) |
 | `argus peacock [PATH]` | scan and write a self-contained HTML report you can filter by severity |
 | `argus accept [PATH] FILE...` | approve specific changes into the baseline, so you don't have to reseal everything |
 | `argus verify [PATH]` | check the baseline seal and the journal chain without scanning |
@@ -114,6 +119,21 @@ Shared flags: `-b/--baseline FILE` keeps the baseline somewhere other than
 `<path>/.argus/` (do this for real deployments), `-i/--ignore GLOB`
 (repeatable), `-e/--eyes N` sets the parallel hashers, and `--no-journal`
 skips recording the run.
+
+### `.argusignore`
+
+Put one glob per line in `<path>/.argusignore` (`#` starts a comment):
+
+```gitignore
+cache/
+*.tmp
+wp-content/uploads/cache/*
+```
+
+argus reads this file **only when it seals a baseline**, and the patterns
+live inside the signed baseline. Scans ignore the live file. If an intruder
+appends `uploads/*` to hide their shell, the shell still shows up, and so
+does the edit to `.argusignore` itself, flagged `high`.
 
 ### Alerting
 
@@ -153,21 +173,32 @@ Fail a pipeline if anything touches your build output after it was produced:
 
 ```yaml
 - run: make build
-- uses: danielguillaumont/argus@v0.2.0
+- uses: danielguillaumont/argus@v0.3.0
   with:
     path: dist
     init: "true"           # seal dist/ right here...
     key: ${{ secrets.ARGUS_KEY }}
 - run: ./sign-and-upload.sh   # ...then make sure nothing after this mutates it
-- uses: danielguillaumont/argus@v0.2.0
+- uses: danielguillaumont/argus@v0.3.0
+  id: argus
   with:
     path: dist
     fail-on: low
     key: ${{ secrets.ARGUS_KEY }}
+- if: always()
+  uses: github/codeql-action/upload-sarif@v3   # findings show up under Security > Code scanning
+  with:
+    sarif_file: argus.sarif
 ```
 
-The action exposes `outputs.worst` and writes `argus-report.html`, ready to
-upload as an artifact.
+The action exposes `outputs.worst` and writes `argus-report.html` (ready to
+upload as an artifact) and `argus.sarif`.
+
+### SARIF
+
+`argus scan --sarif out.sarif` writes SARIF 2.1.0. Each finding gets a
+`security-severity` score, so GitHub code scanning (and any SARIF viewer)
+sorts critical drift above routine edits.
 
 ## Threat model, honestly
 
@@ -196,8 +227,8 @@ python -m unittest discover -s tests -v
 python examples/attack_demo.py
 ```
 
-The suite has 34 tests. CI runs it on Linux, macOS, and Windows across Python
-3.9 to 3.13, plus the attack demo and the composite action.
+The suite has 40 tests. CI runs it on Linux, macOS, and Windows across Python
+3.10 to 3.13, plus the attack demo and the composite action.
 
 ## Lore
 

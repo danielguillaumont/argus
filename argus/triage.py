@@ -108,6 +108,8 @@ def _check_name(f: Finding, path: str) -> None:
         elif exts[-1] in _EXEC_EXT and exts[-2] in _BAIT_EXT:
             f.bump("high", f"looks like a .{exts[-2]} but executes as .{exts[-1]}")
     name = PurePosixPath(path).name
+    if path == ".argusignore":
+        f.bump("high", "argus ignore rules changed (would hide files at the next reseal)")
     if name in _SENSITIVE_NAMES or any(fnmatch.fnmatchcase(path, g) for g in _SENSITIVE_GLOBS):
         f.bump("high", "persistence or authentication path")
     if f.kind == "added" and name.startswith(".") and len(name) > 1:
