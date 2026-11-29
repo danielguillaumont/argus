@@ -140,10 +140,17 @@ def is_ignored(rel: str, patterns: Iterable[str]) -> bool:
     """Match a forward-slash relative path against glob patterns.
 
     A pattern matches if it matches the whole path or any single component,
-    so ``node_modules`` hides the directory wherever it appears.
+    so ``node_modules`` hides the directory wherever it appears. A leading ``/`` anchors the
+    pattern to the watched root: ``/proc`` hides ``proc`` and everything under it, but not
+    ``usr/src/proc``.
     """
     parts = rel.split("/")
     for pat in patterns:
+        if pat.startswith("/"):
+            anchored = pat.strip("/")
+            if any(fnmatch.fnmatchcase("/".join(parts[:i]), anchored) for i in range(1, len(parts) + 1)):
+                return True
+            continue
         if fnmatch.fnmatchcase(rel, pat):
             return True
         if any(fnmatch.fnmatchcase(part, pat) for part in parts):

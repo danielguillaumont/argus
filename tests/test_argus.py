@@ -86,6 +86,18 @@ class TestDiff(ArgusTestCase):
         self.assertTrue(is_ignored("logs/today.log", ["*.log"]))
         self.assertFalse(is_ignored("src/app.py", ["*.log"]))
 
+    def test_anchored_ignores(self):
+        self.assertTrue(is_ignored("proc", ["/proc"]))
+        self.assertTrue(is_ignored("proc/1/status", ["/proc"]))
+        self.assertFalse(is_ignored("usr/src/proc/x.c", ["/proc"]))
+        self.assertTrue(is_ignored("var/lib/aide/aide.db", ["/var/lib/aide/"]))
+        self.assertFalse(is_ignored("var/lib/aided", ["/var/lib/aide"]))
+        self.write("proc/x", "x")
+        self.write("srv/proc/y", "y")
+        snap = snapshot(self.root, ["/proc"])
+        self.assertNotIn("proc/x", snap)
+        self.assertIn("srv/proc/y", snap)
+
 
 class TestSeal(ArgusTestCase):
     def test_roundtrip(self):
