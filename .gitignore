@@ -6,3 +6,5 @@ dist/
 .venv/
 .argus/
 argus-report.html
+argus-demo-report.html
+argus-findings.json

@@ -131,7 +131,8 @@ class TestCLI(ArgusTestCase):
         self.write("src/app.py", "print('pwned')\n")
         code, out, _ = self.run_cli("scan", str(self.root), "--json")
         self.assertEqual(code, cli.EXIT_DRIFT)
-        self.assertEqual(json.loads(out)["changes"]["modified"], ["src/app.py"])
+        findings = json.loads(out)["findings"]
+        self.assertEqual([(f["kind"], f["path"]) for f in findings], [("modified", "src/app.py")])
 
     def test_init_refuses_overwrite(self):
         self.run_cli("init", str(self.root))

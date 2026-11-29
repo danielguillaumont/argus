@@ -26,3 +26,15 @@ jobs:
           pip install .
           argus init argus
           argus scan argus
+          argus verify argus
+          python examples/attack_demo.py
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          path: argus
+          init: "true"
+          key: ci-action-key

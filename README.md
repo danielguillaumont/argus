@@ -1,129 +1,203 @@
 # argus
 
-**A hundred-eyed file integrity monitor with tamper-sealed baselines.**
+**A hundred-eyed file integrity monitor that tells you which changes are an attack.**
 
-`argus` takes a SHA-256 fingerprint of every file in a directory, seals that
-baseline with an HMAC key, and tells you exactly what changed afterwards:
-files added, modified, removed, renamed, or with new permissions. If someone
-edits the baseline to hide their tracks, argus refuses to trust it and exits
-loudly.
+`argus` fingerprints every file in a directory, seals that baseline with an
+HMAC key, and on every scan it **triages** what changed. A dropped web shell,
+a timestomped config, or a wiped log lands at the top in red. A typo fix in
+`about.html` sits quietly at the bottom.
 
 Pure Python standard library. No dependencies. Linux, macOS, Windows.
 
 ```text
-$ argus init /srv/www
-argus  sealed 1,284 files in 0.41s
-       baseline  /srv/www/.argus/baseline.json
-
-$ argus scan /srv/www
-argus  1284 files under watch, baseline sealed 2026-11-29T22:04:11Z
-  ~ modified    wp-includes/functions.php
-  + added       wp-content/uploads/2026/11/shell.php
-  > renamed     .htaccess -> .htaccess.bak
-       3 changes
+$ argus scan www
+argus  7 files under watch, baseline sealed 2026-11-29T15:23:47Z
+   CRITICAL  + added     .cache/.update.sh
+                         new hidden file
+                         content matches: bash /dev/tcp reverse shell
+   CRITICAL  + added     uploads/avatar.jpg.php
+                         looks like a .jpg but executes as .php
+                         content matches: command execution from request input
+   CRITICAL  ~ modified  wp-config.php
+                         content changed but mtime was preserved (timestomping)
+   HIGH      ~ modified  .ssh/authorized_keys
+                         persistence or authentication path
+   HIGH      - removed   logs/access.log
+                         log or shell history removed (anti-forensics)
+   MEDIUM    ~ modified  about.html
+       6 changes, worst: critical
 ```
 
-## Why another FIM?
+That's real output from [`examples/attack_demo.py`](examples/attack_demo.py),
+which stages a fake compromise in a temp directory. Run it yourself:
 
-Tools like Tripwire and AIDE are powerful but heavy to set up. Most quick
-"hash my files" scripts share one flaw: **the baseline is just a file**. An
-intruder who can plant a web shell can usually rewrite `baseline.json` as
-well, and then the monitor reports that nothing changed.
+```bash
+python examples/attack_demo.py
+```
 
-argus signs the baseline with a key you can keep somewhere else (an env var
-in CI, a secrets manager, a different machine). An edited baseline fails
-verification, and argus exits with its own code instead of reporting a clean
-tree:
+## What makes it different
+
+Most "hash my files" tools stop at *these files changed*. argus covers the
+three things those tools usually miss.
+
+### 1. A baseline the attacker can't quietly rewrite
+
+If the baseline is just a JSON file, anyone who can plant a web shell can
+also edit the baseline to match. argus signs it (HMAC-SHA256) with a key you
+keep elsewhere. A forged baseline is refused with its own exit code:
 
 ```text
-$ argus scan /srv/www
+$ argus scan www
 HERMES WAS HERE. baseline seal does not match: it was edited, or sealed with a different key.
        The watcher was put to sleep. Trust nothing this baseline says.
 $ echo $?
 2
 ```
 
+### 2. A history the attacker can't erase
+
+Every `init`, `scan`, `accept`, watch alert, and broken seal is appended to
+`journal.jsonl`. Each entry carries the MAC of the one before it, so if an
+intruder deletes the scan that caught them, or edits an entry, the chain
+breaks:
+
+```text
+$ argus log www
+  2026-11-29T15:20:01Z  init        6 files
+  2026-11-29T15:30:00Z  scan        0 changes
+  2026-11-29T15:40:00Z  scan        6 changes, worst critical
+  chain intact
+```
+
+### 3. Triage, not a wall of diffs
+
+| signal | example | severity |
+| --- | --- | --- |
+| content changed, mtime kept (timestomping) | `touch -r` after backdooring `wp-config.php` | critical |
+| web shell / reverse shell / download cradle | `system($_GET[...])`, `/dev/tcp/...`, `IEX (New-Object Net.WebClient)` | critical |
+| gained setuid/setgid | `chmod u+s` | critical |
+| mtime moved backwards | backdated to blend in | high |
+| disguised executable | `avatar.jpg.php`, `invoice.pdf` renamed to `invoice.php` | high |
+| new ELF / PE / Mach-O binary | a dropped implant | high |
+| persistence or auth path | `authorized_keys`, cron, systemd units, sudoers, `.htaccess`, `ld.so.preload` | high |
+| logs or shell history removed | anti-forensics | high |
+| encoded PowerShell, `curl \| sh`, miner pool URLs | | high |
+| became world-writable | | high |
+| new hidden file, newly executable | | medium |
+| ordinary edit / removal | | medium |
+| ordinary new file / rename | | low |
+
+Content signatures run on the first 512 KiB of each added or modified file,
+and only those. Unchanged files are never re-read for signatures.
+
 ## Install
 
 ```bash
 pip install git+https://github.com/<you>/argus
-# or just run it from a checkout:
+# or run straight from a checkout:
 python -m argus --help
 ```
 
-## Usage
+## Commands
 
 | command | what it does |
 | --- | --- |
-| `argus init [PATH]` | hash everything and seal a baseline (`--force` to reseal after a deploy you trust) |
-| `argus scan [PATH]` | compare against the baseline (`--json` for machines, `--report out.html` for humans) |
-| `argus watch [PATH]` | keep watching and print drift as it happens |
-| `argus peacock [PATH]` | scan and write a self-contained HTML report |
+| `argus init [PATH]` | hash everything and seal a baseline (`--force` reseals) |
+| `argus scan [PATH]` | compare against the baseline and triage (`--json`, `--report out.html`) |
+| `argus watch [PATH]` | keep watching and print new drift as it happens |
+| `argus peacock [PATH]` | scan and write a self-contained HTML report you can filter by severity |
+| `argus accept [PATH] FILE...` | approve specific changes into the baseline, so you don't have to reseal everything |
+| `argus verify [PATH]` | check the baseline seal and the journal chain without scanning |
+| `argus log [PATH]` | show the scan history and verify its chain |
 
-Common flags: `-b/--baseline FILE` puts the baseline somewhere other than
-`<path>/.argus/`, `-i/--ignore GLOB` (repeatable) skips matching files, and
-`-e/--eyes N` sets how many files are hashed in parallel.
+Shared flags: `-b/--baseline FILE` keeps the baseline somewhere other than
+`<path>/.argus/` (do this for real deployments), `-i/--ignore GLOB`
+(repeatable), `-e/--eyes N` sets the parallel hashers, and `--no-journal`
+skips recording the run.
+
+### Alerting
+
+```bash
+# only page someone for high and critical; findings arrive as JSON on stdin
+argus scan /srv/www --fail-on high \
+  --on-drift 'curl -sS -X POST -H "Content-Type: application/json" --data-binary @- "$SLACK_WEBHOOK"'
+```
+
+`--fail-on` sets both the exit code and when the hook fires. The hook runs
+for `scan`, `peacock`, and every new alert in `watch`.
 
 ### Exit codes
 
 | code | meaning |
 | --- | --- |
-| `0` | clean, nothing changed |
+| `0` | clean, or nothing at or above `--fail-on` |
 | `1` | drift detected |
-| `2` | the baseline seal is broken (tampering, or the wrong key) |
+| `2` | the baseline seal or the journal chain is broken (tampering, or the wrong key) |
 | `3` | usage or runtime error |
-
-These make argus easy to drop into cron, systemd timers, and CI.
 
 ### Watch mode
 
-`argus watch` is built to be cheap. Every tick it only `stat`s files (size,
-mode, mtime). It re-hashes when that metadata changes, plus a full deep scan
-every `--deep-every` ticks, which catches changes made with a forged mtime.
-On every re-hash it also re-checks the baseline seal. It prints only *new*
-changes, and tells you when an earlier change has been reverted.
+`argus watch` is cheap. Each tick it only `stat`s files. It re-hashes when
+metadata moves, and runs a full deep scan every `--deep-every` ticks anyway,
+because a timestomping attacker controls the metadata. On every re-hash it
+re-checks the seal, and it prints only *new* findings plus a note when an
+earlier change has been reverted.
 
 ```bash
-argus watch /etc --interval 5 --deep-every 60
+argus watch /etc --interval 5 --deep-every 60 --fail-on high --on-drift ./page-oncall.sh
 ```
 
-### In CI: catch unexpected changes to build output
+### GitHub Action
+
+Fail a pipeline if anything touches your build output after it was produced:
 
 ```yaml
-- run: pip install git+https://github.com/<you>/argus
-- run: argus init dist
-- run: ./post-build-step.sh   # anything that shouldn't touch dist/
-- run: argus scan dist --report argus-report.html
-  env:
-    ARGUS_KEY: ${{ secrets.ARGUS_KEY }}
+- run: make build
+- uses: <you>/argus@v0.2.0
+  with:
+    path: dist
+    init: "true"           # seal dist/ right here...
+    key: ${{ secrets.ARGUS_KEY }}
+- run: ./sign-and-upload.sh   # ...then make sure nothing after this mutates it
+- uses: <you>/argus@v0.2.0
+  with:
+    path: dist
+    fail-on: low
+    key: ${{ secrets.ARGUS_KEY }}
 ```
 
-## The sealing key
+The action exposes `outputs.worst` and writes `argus-report.html`, ready to
+upload as an artifact.
 
-- `ARGUS_KEY` (env var) wins if set, which suits CI secrets.
-- Otherwise argus creates a random 256-bit key at `~/.argus/key` (mode `0600`)
-  on first `init`. Set `ARGUS_HOME` to put it elsewhere.
+## Threat model, honestly
 
-The seal is only as good as the key's separation from the files it protects.
-An attacker who has root *and* the key can forge a baseline. For real
-assurance, keep the key off the box, or ship the baseline to read-only
-storage.
+- **The seal is only as good as the key's separation.** An attacker with root
+  *and* the key can forge anything. Keep `ARGUS_KEY` in a CI secret or a
+  secrets manager, or keep `~/.argus/key` on a different box from the
+  baseline.
+- **The journal can be truncated from the end** by someone without the key.
+  Edits, deletions in the middle, and reordering are all caught. If
+  truncation matters to you, ship every alert off the box with `--on-drift`.
+- **Signatures are tripwires, not antivirus.** They catch lazy, common
+  tooling, and the heuristics (timestomping, double extensions, persistence
+  paths) catch a lot of the rest. A careful adversary can still dodge content
+  rules. They can't dodge the hash.
+- argus never follows symlinks (it records the link target), so a planted
+  `ln -s / loot` can't make it walk your whole disk.
 
-## What it records
-
-For each file: SHA-256, size, permission bits, and mtime. argus records
-symlinks as links (it hashes the target path) and never follows them, so a
-planted `ln -s / loot` can't make it walk the whole disk. Unreadable files are
-reported, not silently skipped.
-
-Ignored by default: `.git`, `.hg`, `.svn`, `.argus`, `__pycache__`, `*.pyc`,
-`.DS_Store`, `Thumbs.db`, `.venv`, `node_modules`.
+The sealing key comes from `ARGUS_KEY` if set. Otherwise argus creates a
+random 256-bit key at `~/.argus/key` (mode `0600`). Set `ARGUS_HOME` to put it
+somewhere else.
 
 ## Development
 
 ```bash
 python -m unittest discover -s tests -v
+python examples/attack_demo.py
 ```
+
+The suite has 34 tests. CI runs it on Linux, macOS, and Windows across Python
+3.9 to 3.13, plus the attack demo and the composite action.
 
 ## Lore
 

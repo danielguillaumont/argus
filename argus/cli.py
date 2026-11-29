@@ -3,27 +3,35 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import subprocess
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
-from . import __version__, peacock
+from . import __version__, journal, peacock
 from .core import DEFAULT_EYES, DEFAULT_IGNORES, Changes, diff, glance, snapshot
 from .seal import ArgusError, SealBroken, load_baseline, load_key, save_baseline
+from .triage import SEVERITIES, Finding, at_least, triage, worst
 
 EXIT_CLEAN = 0
 EXIT_DRIFT = 1
-EXIT_HERMES = 2  # the baseline itself was tampered with
+EXIT_HERMES = 2  # the baseline or journal was tampered with
 EXIT_ERROR = 3
+
+_SEV_STYLE = {"critical": "1;41;97", "high": "1;31", "medium": "33", "low": "36", "info": "2"}
+_KIND_LABEL = {"modified": "~ modified", "added": "+ added   ", "removed": "- removed ",
+               "renamed": "> renamed ", "mode": "% mode    "}
+_GENERIC = {"content changed", "new file", "file removed", "moved, content unchanged"}
 
 
 class _Style:
     def __init__(self, stream) -> None:
-        self.on = stream.isatty() and not os.environ.get("NO_COLOR")
+        self.on = hasattr(stream, "isatty") and stream.isatty() and not os.environ.get("NO_COLOR")
         if self.on and os.name == "nt":
             os.system("")  # turns on ANSI escape handling in the Windows console
 
@@ -50,20 +58,77 @@ def _root(arg: str) -> Path:
     return root
 
 
-def _print_changes(changes: Changes, s: _Style, prefix: str = "  ") -> None:
-    rows: List[Tuple[str, str, str]] = []
-    rows += [("33", "~ modified", p) for p in changes.modified]
-    rows += [("32", "+ added   ", p) for p in changes.added]
-    rows += [("31", "- removed ", p) for p in changes.removed]
-    rows += [("36", "> renamed ", f"{o} -> {n}") for o, n in changes.renamed]
-    rows += [("35", "% mode    ", f"{p}  {o:o} -> {n:o}") for p, o, n in changes.mode_changed]
-    for code, label, text in rows:
-        _out(f"{prefix}{s(code, label)}  {text}")
+def _plural(n: int, word: str) -> str:
+    if n == 1:
+        return f"1 {word}"
+    return f"{n} {word[:-1] + 'ies' if word.endswith('y') else word + 's'}"
+
+
+def _print_findings(findings: Sequence[Finding], s: _Style, prefix: str = "  ") -> None:
+    for f in findings:
+        sev = s(_SEV_STYLE[f.severity], f" {f.severity.upper():<8} ")
+        path = f"{f.old_path} -> {f.path}" if f.old_path else f.path
+        _out(f"{prefix}{sev} {s('1', _KIND_LABEL[f.kind])}  {path}")
+        pad = " " * (len(prefix) + 23)
+        for reason in f.reasons:
+            if reason not in _GENERIC:
+                _out(f"{pad}{s('2', reason)}")
 
 
 def _print_errors(errors: Sequence[Tuple[str, str]], s: _Style) -> None:
     for path, reason in errors:
-        _err(f"  {s('2', '! unreadable')}  {path}  ({reason})")
+        _err(f"  {s('2', 'unreadable')}  {path}  ({reason})")
+
+
+def _journal(args: argparse.Namespace, bpath: Path, key: bytes, event: str, **fields) -> None:
+    if getattr(args, "no_journal", False):
+        return
+    try:
+        journal.append(journal.journal_path(bpath), key, event, **fields)
+    except OSError as exc:
+        _err(f"argus: could not write journal ({exc.strerror or exc})")
+
+
+def _digest(findings: Sequence[Finding]) -> str:
+    blob = json.dumps([f.to_json() for f in findings], sort_keys=True).encode()
+    return hashlib.sha256(blob).hexdigest()
+
+
+def _run_hook(cmd: Optional[str], payload: dict) -> None:
+    """Pipe the findings as JSON into a user command: a webhook curl, a Slack script, a pager."""
+    if not cmd:
+        return
+    try:
+        proc = subprocess.run(cmd, shell=True, input=json.dumps(payload), text=True, timeout=60)
+        if proc.returncode:
+            _err(f"argus: --on-drift hook exited {proc.returncode}")
+    except (OSError, subprocess.SubprocessError) as exc:
+        _err(f"argus: --on-drift hook failed: {exc}")
+
+
+def _payload(root: Path, meta: dict, watched: int, findings: Sequence[Finding], errors) -> dict:
+    return {
+        "argus": __version__,
+        "root": str(root),
+        "baseline_created": meta["created"],
+        "watched": watched,
+        "worst": worst(findings),
+        "findings": [f.to_json() for f in findings],
+        "unreadable": [{"path": p, "reason": r} for p, r in errors],
+    }
+
+
+def _load(args: argparse.Namespace):
+    root = _root(args.path)
+    bpath = _baseline_path(root, args.baseline)
+    key = load_key()
+    try:
+        meta, baseline = load_baseline(bpath, key)
+    except SealBroken as exc:
+        _journal(args, bpath, key, "seal_broken", reason=str(exc))
+        raise
+    ignores = meta.get("ignores", list(DEFAULT_IGNORES)) + list(getattr(args, "ignore", None) or [])
+    return root, bpath, key, meta, baseline, ignores
 
 
 # --- commands -------------------------------------------------------------
@@ -73,60 +138,129 @@ def cmd_init(args: argparse.Namespace) -> int:
     s = _Style(sys.stdout)
     root = _root(args.path)
     bpath = _baseline_path(root, args.baseline)
-    if bpath.exists() and not args.force:
-        raise ArgusError(f"baseline already exists at {bpath} (use --force to reseal)")
+    existed = bpath.exists()
+    if existed and not args.force:
+        raise ArgusError(f"baseline already exists at {bpath} (use --force to reseal, or `argus accept`)")
     ignores = list(DEFAULT_IGNORES) + list(args.ignore or [])
     key = load_key(create=True)
     errors: List[Tuple[str, str]] = []
     t0 = time.perf_counter()
     records = snapshot(root, ignores, eyes=args.eyes, errors=errors)
     save_baseline(bpath, root, records, ignores, key)
+    _journal(args, bpath, key, "reseal" if existed else "init", files=len(records))
     _print_errors(errors, s)
-    _out(f"{s('1;36', 'argus')}  sealed {len(records)} files in {time.perf_counter() - t0:.2f}s")
+    _out(f"{s('1;36', 'argus')}  sealed {_plural(len(records), 'file')} in {time.perf_counter() - t0:.2f}s")
     _out(f"       baseline  {bpath}")
     return EXIT_CLEAN
 
 
-def _scan(args: argparse.Namespace):
-    root = _root(args.path)
-    bpath = _baseline_path(root, args.baseline)
-    meta, baseline = load_baseline(bpath, load_key())
-    ignores = meta.get("ignores", list(DEFAULT_IGNORES)) + list(args.ignore or [])
-    errors: List[Tuple[str, str]] = []
-    current = snapshot(root, ignores, eyes=args.eyes, errors=errors)
-    return root, meta, current, diff(baseline, current), errors
-
-
 def cmd_scan(args: argparse.Namespace) -> int:
     s = _Style(sys.stdout)
-    root, meta, current, changes, errors = _scan(args)
+    root, bpath, key, meta, baseline, ignores = _load(args)
+    errors: List[Tuple[str, str]] = []
+    current = snapshot(root, ignores, eyes=args.eyes, errors=errors)
+    findings = triage(diff(baseline, current), baseline, current, root)
+    payload = _payload(root, meta, len(current), findings, errors)
+
+    _journal(args, bpath, key, "scan", files=len(current), changes=len(findings), worst=worst(findings),
+             digest=_digest(findings))
 
     if args.json:
-        _out(json.dumps({"root": str(root), "baseline_created": meta["created"], "watched": len(current),
-                         "changes": changes.to_json(), "unreadable": [{"path": p, "reason": r} for p, r in errors]},
-                        indent=2))
+        _out(json.dumps(payload, indent=2))
     else:
-        _out(f"{s('1;36', 'argus')}  {len(current)} files under watch, baseline sealed {meta['created']}")
+        _out(f"{s('1;36', 'argus')}  {_plural(len(current), 'file')} under watch, baseline sealed {meta['created']}")
         _print_errors(errors, s)
-        if changes:
-            _print_changes(changes, s)
-            _out(f"       {s('1;31', f'{changes.total} change' + ('s' if changes.total != 1 else ''))}")
+        if findings:
+            _print_findings(findings, s)
+            top = findings[0].severity
+            _out(f"       {s('1', _plural(len(findings), 'change'))}, worst: {s(_SEV_STYLE[top], top)}")
         else:
             _out(f"       {s('1;32', 'all eyes open. no drift.')}")
 
     if getattr(args, "report", None):
-        Path(args.report).write_text(
-            peacock.render(str(root), changes, len(current), meta["created"], errors), encoding="utf-8"
-        )
+        Path(args.report).write_text(peacock.render(str(root), findings, len(current), meta["created"], errors),
+                                     encoding="utf-8")
         if not args.json:
             _out(f"       report    {args.report}")
-    return EXIT_DRIFT if changes else EXIT_CLEAN
+
+    failing = at_least(findings, args.fail_on)
+    if failing:
+        _run_hook(args.on_drift, payload)
+    return EXIT_DRIFT if failing else EXIT_CLEAN
 
 
 def cmd_peacock(args: argparse.Namespace) -> int:
     args.report = args.output
     args.json = False
     return cmd_scan(args)
+
+
+def cmd_accept(args: argparse.Namespace) -> int:
+    """Approve specific changes into the baseline without resealing everything."""
+    s = _Style(sys.stdout)
+    root, bpath, key, meta, baseline, ignores = _load(args)
+    if not args.files:
+        raise ArgusError("name the files to accept (paths relative to the watched directory)")
+    current = snapshot(root, ignores, eyes=args.eyes)
+    accepted = []
+    for raw in args.files:
+        rel = raw.replace("\\", "/")
+        while rel.startswith("./"):
+            rel = rel[2:]
+        if rel in current:
+            baseline[rel] = current[rel]
+            accepted.append(("updated", rel))
+        elif rel in baseline:
+            del baseline[rel]
+            accepted.append(("dropped", rel))
+        else:
+            raise ArgusError(f"{raw}: not in the baseline or the tree")
+    save_baseline(bpath, root, baseline, meta.get("ignores", ignores), key)
+    _journal(args, bpath, key, "accept", files=[r for _, r in accepted])
+    for verb, rel in accepted:
+        _out(f"  {s('32', verb)}  {rel}")
+    _out(f"{s('1;36', 'argus')}  resealed baseline with {_plural(len(accepted), 'accepted change')}")
+    return EXIT_CLEAN
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    """Check the seal and the journal chain without scanning the tree."""
+    s = _Style(sys.stdout)
+    root = _root(args.path)
+    bpath = _baseline_path(root, args.baseline)
+    key = load_key()
+    meta, baseline = load_baseline(bpath, key)
+    _out(f"  {s('32', 'ok')}  baseline seal intact ({_plural(len(baseline), 'file')}, sealed {meta['created']})")
+    entries, problem = journal.verify(journal.journal_path(bpath), key)
+    if problem:
+        raise SealBroken(f"journal {problem}")
+    _out(f"  {s('32', 'ok')}  journal chain intact ({_plural(len(entries), 'entry')})")
+    return EXIT_CLEAN
+
+
+def cmd_log(args: argparse.Namespace) -> int:
+    s = _Style(sys.stdout)
+    root = _root(args.path)
+    bpath = _baseline_path(root, args.baseline)
+    entries, problem = journal.verify(journal.journal_path(bpath), load_key())
+    for e in entries[-args.limit:] if args.limit else entries:
+        detail = ""
+        if e["event"] in ("scan", "watch"):
+            w = e.get("worst")
+            detail = f"{_plural(e.get('changes', 0), 'change')}" + (f", worst {s(_SEV_STYLE[w], w)}" if w else "")
+        elif e["event"] in ("init", "reseal"):
+            detail = _plural(e.get("files", 0), "file")
+        elif e["event"] == "accept":
+            detail = ", ".join(e.get("files", []))
+        elif e["event"] == "seal_broken":
+            detail = s("1;31", "baseline tampering detected")
+        _out(f"  {s('2', e['ts'])}  {e['event']:<11} {detail}")
+    if not entries:
+        _out("  (journal is empty)")
+    if problem:
+        raise SealBroken(f"journal {problem}")
+    _out(f"  {s('32', 'chain intact')}")
+    return EXIT_CLEAN
 
 
 def cmd_watch(args: argparse.Namespace) -> int:
@@ -136,11 +270,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
     all of them open on the deep ones.
     """
     s = _Style(sys.stdout)
-    root = _root(args.path)
-    bpath = _baseline_path(root, args.baseline)
-    key = load_key()
-    meta, baseline = load_baseline(bpath, key)
-    ignores = meta.get("ignores", list(DEFAULT_IGNORES)) + list(args.ignore or [])
+    root, bpath, key, meta, baseline, ignores = _load(args)
 
     _out(f"{s('1;36', 'argus')}  watching {root}  (every {args.interval}s, deep scan every {args.deep_every} ticks)")
     reported: set = set()
@@ -149,8 +279,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
     try:
         while True:
             look = glance(root, ignores)
-            deep = tick % args.deep_every == 0
-            if deep or look != last_glance:
+            if tick % args.deep_every == 0 or look != last_glance:
                 load_baseline(bpath, key)  # re-check the seal: has anyone put us to sleep?
                 current = snapshot(root, ignores, eyes=args.eyes)
                 changes = diff(baseline, current)
@@ -165,9 +294,14 @@ def cmd_watch(args: argparse.Namespace) -> int:
                         mode_changed=[m for m in changes.mode_changed if ("mode", *m) in fresh],
                         renamed=[r for r in changes.renamed if ("renamed", *r) in fresh],
                     )
-                    _print_changes(only, s, prefix=f"{stamp}  ")
+                    findings = triage(only, baseline, current, root)
+                    _print_findings(findings, s, prefix=f"{stamp}  ")
+                    _journal(args, bpath, key, "watch", files=len(current), changes=len(findings),
+                             worst=worst(findings), digest=_digest(findings))
+                    if at_least(findings, args.fail_on):
+                        _run_hook(args.on_drift, _payload(root, meta, len(current), findings, []))
                 if healed:
-                    _out(f"{stamp}  {s('32', f'{len(healed)} earlier change(s) reverted to baseline')}")
+                    _out(f"{stamp}  {s('32', _plural(len(healed), 'earlier change') + ' reverted to baseline')}")
                 reported = keys
             last_glance = look
             tick += 1
@@ -183,39 +317,64 @@ def cmd_watch(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="argus",
-        description="A hundred-eyed file integrity monitor with tamper-sealed baselines.",
-        epilog="exit codes: 0 clean, 1 drift detected, 2 baseline seal broken, 3 error",
+        description="A hundred-eyed file integrity monitor with tamper-sealed baselines and threat triage.",
+        epilog="exit codes: 0 clean, 1 drift detected, 2 baseline or journal tampered with, 3 error",
     )
     p.add_argument("--version", action="version", version=f"argus {__version__}")
     sub = p.add_subparsers(dest="command", required=True, metavar="command")
 
-    def common(sp: argparse.ArgumentParser) -> None:
+    def common(sp: argparse.ArgumentParser, ignore: bool = True) -> None:
         sp.add_argument("path", nargs="?", default=".", help="directory to watch (default: .)")
         sp.add_argument("-b", "--baseline", help="baseline file (default: <path>/.argus/baseline.json)")
-        sp.add_argument("-i", "--ignore", action="append", metavar="GLOB", help="extra ignore pattern (repeatable)")
-        sp.add_argument("-e", "--eyes", type=int, default=DEFAULT_EYES, help=f"parallel hashers (default: {DEFAULT_EYES})")
+        if ignore:
+            sp.add_argument("-i", "--ignore", action="append", metavar="GLOB", help="extra ignore pattern (repeatable)")
+            sp.add_argument("-e", "--eyes", type=int, default=DEFAULT_EYES,
+                            help=f"parallel hashers (default: {DEFAULT_EYES})")
+            sp.add_argument("--no-journal", action="store_true", help="don't record this run in the journal")
+
+    def alerting(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--fail-on", choices=SEVERITIES, default="info", metavar="SEVERITY",
+                        help="exit 1 / fire hooks only at or above this severity: " + ", ".join(SEVERITIES))
+        sp.add_argument("--on-drift", metavar="CMD", help="shell command to run on drift; findings JSON arrives on stdin")
 
     sp = sub.add_parser("init", help="hash everything and seal a baseline")
     common(sp)
     sp.add_argument("-f", "--force", action="store_true", help="overwrite (reseal) an existing baseline")
     sp.set_defaults(func=cmd_init)
 
-    sp = sub.add_parser("scan", help="compare the tree against the sealed baseline")
+    sp = sub.add_parser("scan", help="compare the tree against the sealed baseline and triage the drift")
     common(sp)
+    alerting(sp)
     sp.add_argument("--json", action="store_true", help="machine-readable output")
     sp.add_argument("--report", metavar="FILE.html", help="also write an HTML report")
     sp.set_defaults(func=cmd_scan)
 
     sp = sub.add_parser("watch", help="keep watching and report drift as it happens")
     common(sp)
+    alerting(sp)
     sp.add_argument("-n", "--interval", type=float, default=2.0, help="seconds between looks (default: 2)")
     sp.add_argument("--deep-every", type=int, default=30, help="full re-hash every N ticks (default: 30)")
     sp.set_defaults(func=cmd_watch)
 
     sp = sub.add_parser("peacock", help="scan and write a self-contained HTML report")
     common(sp)
+    alerting(sp)
     sp.add_argument("-o", "--output", default="argus-report.html", help="report path (default: argus-report.html)")
     sp.set_defaults(func=cmd_peacock)
+
+    sp = sub.add_parser("accept", help="approve specific changes into the baseline")
+    common(sp)
+    sp.add_argument("files", nargs="*", help="paths (relative to the watched directory) to accept")
+    sp.set_defaults(func=cmd_accept)
+
+    sp = sub.add_parser("verify", help="check the baseline seal and the journal chain")
+    common(sp, ignore=False)
+    sp.set_defaults(func=cmd_verify)
+
+    sp = sub.add_parser("log", help="show the tamper-evident scan history")
+    common(sp, ignore=False)
+    sp.add_argument("-n", "--limit", type=int, default=0, help="only the last N entries")
+    sp.set_defaults(func=cmd_log)
 
     return p
 

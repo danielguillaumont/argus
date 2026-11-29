@@ -1,0 +1,54 @@
+name: argus integrity scan
+description: Scan a directory against a sealed argus baseline and fail the job on drift.
+branding:
+  icon: eye
+  color: green
+
+inputs:
+  path:
+    description: Directory to scan.
+    default: "."
+  baseline:
+    description: Baseline file. Defaults to <path>/.argus/baseline.json.
+    default: ""
+  init:
+    description: Seal a fresh baseline first (for "nothing after this step may touch X" checks).
+    default: "false"
+  fail-on:
+    description: Lowest severity that fails the job (info, low, medium, high, critical).
+    default: "info"
+  report:
+    description: Where to write the HTML report.
+    default: argus-report.html
+  key:
+    description: Sealing key. Pass a secret, e.g. secrets.ARGUS_KEY.
+    required: true
+
+outputs:
+  worst:
+    description: Highest severity found, empty when clean.
+    value: ${{ steps.scan.outputs.worst }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: python -m pip install --quiet "${{ github.action_path }}"
+    - if: inputs.init == 'true'
+      shell: bash
+      env:
+        ARGUS_KEY: ${{ inputs.key }}
+      run: argus init "${{ inputs.path }}" ${{ inputs.baseline && format('-b "{0}"', inputs.baseline) || '' }} --force
+    - id: scan
+      shell: bash
+      env:
+        ARGUS_KEY: ${{ inputs.key }}
+      run: |
+        set +e
+        args=("${{ inputs.path }}" --fail-on "${{ inputs.fail-on }}" --report "${{ inputs.report }}")
+        [ -n "${{ inputs.baseline }}" ] && args+=(-b "${{ inputs.baseline }}")
+        argus scan "${args[@]}" --json > argus-findings.json
+        code=$?
+        argus scan "${args[@]}" --no-journal || true
+        echo "worst=$(python -c 'import json;print(json.load(open("argus-findings.json"))["worst"] or "")')" >> "$GITHUB_OUTPUT"
+        exit $code
