@@ -23,6 +23,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import os
+import re
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -39,6 +40,11 @@ __all__ = ["Entry", "Provenance"]
 
 _WINDOWS = os.name == "nt"
 _RPM_DBS = ("var/lib/rpm/", "usr/lib/sysimage/rpm/")
+_UNIT_DIRS = ("usr/lib/systemd/system/", "lib/systemd/system/")
+# `systemctl enable` links, and the state files deb-systemd-helper keeps alongside them.
+_ENABLE_LINK = re.compile(
+    r"(?:^|/)(etc/systemd/system|var/lib/systemd/deb-systemd-helper-enabled)/[^/]+\.(?:wants|requires)/([^/]+)$"
+)
 
 
 def _b64(sha256_hex: str) -> str:
@@ -233,6 +239,15 @@ class Provenance:
                         f.provenance = {"verdict": "explained", "source": "git", "owner": self.git.owner}
                 continue
 
+            if entry is None and f.kind == "added":
+                why = self._enabled_unit(f.path, changed)
+                if why:
+                    unit_entry, unit = why
+                    f.explain(f"explained: enables {unit}, shipped by {unit_entry.source} {unit_entry.owner}")
+                    f.bump("low", "a service was enabled by a package installed or upgraded since the baseline")
+                    f.provenance = {"verdict": "explained", "source": unit_entry.source, "owner": unit_entry.owner}
+                    continue
+
             verdict = None
             if entry and entry.package in forged_pkgs:
                 f.bump("high", f"owned by {entry.owner}, whose manifest was rewritten: argus can't vouch for it")
@@ -256,6 +271,31 @@ class Provenance:
 
         findings.sort(key=lambda f: (-f.rank, f.path))
         return findings
+
+    def _enabled_unit(self, rel: str, changed: set[str]) -> tuple[Entry, str] | None:
+        """A new ``*.wants/x.service`` link to a unit that a just-installed package ships.
+
+        Package maintainer scripts enable their own units with ``deb-systemd-helper`` or
+        ``systemctl preset``. That's not persistence. A new unit *file*, or a link to a unit no
+        package changed, still gets triage's full severity.
+        """
+        syspath = self._syspath(rel)
+        m = _ENABLE_LINK.search(syspath) if syspath is not None else None
+        if not m:
+            return None
+        unit, full = m.group(2), self.root / rel
+        if full.is_symlink():
+            target = os.readlink(full).replace("\\", "/").lstrip("/")
+            if target not in {d + unit for d in _UNIT_DIRS}:
+                return None
+        elif not (m.group(1).startswith("var/") and full.is_file() and full.stat().st_size == 0):
+            return None
+        for pkgdb in (self.dpkg, self.rpm):
+            for d in _UNIT_DIRS:
+                entry = pkgdb.lookup(d + unit) if pkgdb else None
+                if entry and f"{entry.source}:{entry.package}" in changed:
+                    return entry, unit
+        return None
 
     def _owner_gone(self, owner_key: str, rel: str, changed: set[str]) -> bool:
         """True if the package or wheel that owned a file at baseline time was upgraded or removed."""
