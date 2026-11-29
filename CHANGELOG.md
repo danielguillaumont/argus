@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0
+
+argus 1.0 is the build plan finished: provenance, forensic timestamps, real-time watch,
+signatures the box's root can't forge, benchmarks against AIDE, SIEM and audit output, and a
+demo you can run in ten seconds.
+
+- **`argus demo`** ships in the package: a staged break-in in a throwaway directory, triaged,
+  then a forged baseline refused with exit 2 and the journal showing the scan that caught it.
+  `--open` shows the HTML report. `examples/attack_demo.py` now just runs it.
+- **README** leads with the demo, a diagram of the five layers, and a comparison with AIDE,
+  Tripwire OSS and `debsums` / `rpm -Va`.
+- **`docs/index.html`**, an explainer page for GitHub Pages. Every number it quotes is tested
+  against `bench/results`.
+- The demo screenshot shows all five acts, including the HERMES alert from stderr.
+
 ## 0.8.0
 
 - **`--format ecs`** (Elastic Common Schema 8.11, NDJSON) and **`--format cef`** (ArcSight CEF) on

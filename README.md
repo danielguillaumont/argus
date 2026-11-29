@@ -14,15 +14,56 @@ a timestomped config, or a wiped log lands at the top in red. A typo fix in
 
 Pure Python standard library. No dependencies. Linux, macOS, Windows.
 
-![argus triaging a staged compromise: a reverse shell, a disguised web shell and a timestomped config rank critical, a harmless edit ranks medium](docs/demo.svg)
-
-That's real output (timestamp normalized) from [`examples/attack_demo.py`](examples/attack_demo.py),
-which stages a fake compromise in a temp directory
-([`tools/render_demo_svg.py`](tools/render_demo_svg.py) regenerates the image). Run it yourself:
-
 ```bash
-python examples/attack_demo.py
+pip install git+https://github.com/danielguillaumont/argus   # or run from a checkout: python -m argus
+argus demo                                                   # the whole story in ~10 seconds, in a temp dir
 ```
+
+![argus demo: Hermes plants a web shell, a timestomped config, an SSH key, a reverse shell, a scrubbed log and a backdated implant; argus ranks them critical and high above two harmless edits, then refuses a forged baseline with exit 2, and the journal still holds the scan that caught him](docs/demo.svg)
+
+That's real output from `argus demo` (timestamps normalized;
+[`tools/render_demo_svg.py`](tools/render_demo_svg.py) regenerates the image). Everything happens in
+a throwaway directory with a throwaway key, and every "attack" is inert text.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    FS[(watched tree)] -->|hash, stat, ctime, inode| SNAP[snapshot]
+    BASE[sealed baseline<br/>HMAC + optional SSH signature] --> DIFF
+    SNAP --> DIFF{diff}
+    DIFF --> TRIAGE[triage<br/>signatures, timestomping,<br/>backdating, log rewrites, paths]
+    TRIAGE --> PROV[provenance<br/>dpkg / rpm / pip / git]
+    PROV --> OUT[findings ranked by severity<br/>with ATT&CK IDs]
+    OUT --> T[terminal] & H[HTML report] & S[SARIF] & E[ECS / CEF + Sigma] & P[evidence pack]
+    OUT --> J[(hash-chained journal)]
+    J --> W[witness / heartbeat]
+```
+
+Each layer answers a different question. **Did anything change?** (hashes against a sealed
+baseline). **Does it look like an attack?** (triage). **Did someone we trust make the change?**
+(provenance). **Can the attacker hide it afterwards?** (seal, signature, journal, witness,
+heartbeat). **Who needs to know, and in what format?** (SARIF, ECS, CEF, Sigma, evidence packs).
+
+## Compared with what's already out there
+
+| | argus | AIDE | Tripwire OSS | `debsums` / `rpm -Va` |
+| --- | --- | --- | --- | --- |
+| hashes every file under a tree | yes | yes | yes | packaged files only |
+| tells a package upgrade from tampering | yes: dpkg, rpm, pip, git | no | no | yes |
+| notices a rewritten package manifest | yes: version + manifest hash sealed | no | no | no: trusts it |
+| ranks changes by how bad they look | severity + ATT&CK technique per finding | no: flat list | per-rule severity you write | no |
+| timestomping and backdating | ctime vs mtime, kernel-stamped | reports raw attributes | reports raw attributes | no |
+| log rewrites vs normal appends and rotation | yes | no | no | no |
+| baseline the box's root can't forge | SSH-signed, verify-only key on the box | no (signing removed) | site/local keys | no |
+| journal of every check, with a witness | hash-chained, `witness`, `heartbeat` | no | no | no |
+| real-time | inotify, ~0.14 s to alert | no (cron) | no (cron) | no |
+| SIEM / audit output | ECS, CEF, SARIF, Sigma rules, evidence packs | text | text, email | text |
+| install | `pip`, zero dependencies | distro package | distro package | distro package |
+
+The AIDE row is measured, not claimed: see the head-to-head below. The other columns describe
+default behaviour as documented by each project. All of them are mature tools that do their core
+job well, and argus borrows the idea of a sealed baseline from all of them.
 
 ## What makes it different
 
@@ -218,6 +259,7 @@ python -m argus --help
 | `argus accept [PATH] FILE...` | approve specific changes into the baseline, so you don't have to reseal everything |
 | `argus verify [PATH]` | check the seal, the SSH signature (`--allowed-signers`), the journal chain, and a witness (`--witness`) |
 | `argus verify --evidence PACK.zip` | check an evidence pack: manifest, MAC, signatures, seal and journal |
+| `argus demo` | stage a break-in in a temp dir and watch argus catch it (`--open` shows the HTML report) |
 | `argus log [PATH]` | show the scan history and verify its chain |
 | `argus evidence [PATH] -o PACK.zip` | verify, scan, and bundle an auditor's evidence pack |
 | `argus sign [PATH] --sign-key KEY` | SSH-sign an existing baseline (do it on your laptop) |

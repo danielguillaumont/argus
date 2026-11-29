@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Argus Drift Report</title><style>
+:root{--bg:#f7f6f2;--panel:#fff;--ink:#1d2321;--muted:#5d6763;--line:#e2e0d8;
+--critical:#b3261e;--high:#c2410c;--medium:#9a6400;--low:#0b6e8a;--info:#5d6763;--ok:#1f7a4d;
+--eye-1:#0d5c63;--eye-2:#2a9d8f;--eye-3:#e9c46a;--eye-4:#14213d}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1413;--panel:#161d1b;--ink:#e6ebe8;--muted:#93a19b;
+--line:#26302d;--critical:#ff8a80;--high:#ffab70;--medium:#f2c36b;--low:#6fd0ea;--info:#93a19b;--ok:#5fd39a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:0 auto;padding:32px 16px 64px}
+header{display:flex;gap:16px;align-items:center;margin-bottom:8px}
+h1{font-size:22px;margin:0;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:13px;margin:0 0 24px;overflow-wrap:anywhere}
+.verdict{border-radius:10px;padding:14px 18px;margin-bottom:24px;font-weight:600;border:1px solid var(--line);
+background:var(--panel);border-left:4px solid var(--v)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;border-top:3px solid var(--c)}
+.card b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.card span{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.filters button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--ink);
+border-radius:999px;padding:4px 12px;cursor:pointer}
+.filters button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.f{display:grid;grid-template-columns:88px 1fr;gap:12px;padding:10px 14px;border-top:1px solid var(--line)}
+.f:first-child{border-top:0}
+.f[hidden]{display:none}
+h2{font-size:14px;text-transform:uppercase;letter-spacing:.06em;margin:24px 0 8px}
+.sev{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--s);
+border:1px solid var(--s);border-radius:6px;padding:2px 6px;text-align:center;align-self:start}
+.p{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.p i{font-style:normal;color:var(--muted);margin-right:6px}
+.r{color:var(--muted);font-size:13px;margin:4px 0 0;padding-left:18px}
+.ts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.t{font:11px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:0 6px;text-decoration:none}
+.t:hover{border-color:var(--ink)}
+.v{font:11px/1.6 ui-monospace,Menlo,Consolas,monospace;border-radius:6px;padding:0 6px;color:var(--bg);background:var(--muted)}
+.v.explained{background:var(--ok)}.v.contradicted,.v.forged{background:var(--critical)}
+.empty{padding:16px;color:var(--muted)}
+footer{color:var(--muted);font-size:12px;margin-top:40px}
+</style></head>
+<body><main>
+<header><svg viewBox="0 0 64 40" width="56" height="35" aria-hidden="true">
+<ellipse cx="32" cy="20" rx="30" ry="18" fill="var(--eye-1)"/>
+<ellipse cx="32" cy="20" rx="21" ry="13" fill="var(--eye-2)"/>
+<ellipse cx="32" cy="20" rx="12" ry="9" fill="var(--eye-3)"/>
+<circle cx="32" cy="20" r="5" fill="var(--eye-4)"/>
+<circle cx="34" cy="18" r="1.6" fill="#fff" opacity=".85"/></svg><h1>Argus drift report</h1></header>
+<p class="sub">/srv/www<br>baseline sealed 2026-11-29T22:04:11Z &middot; scanned 2026-11-29 22:05 UTC</p>
+<div class="verdict" style="--v:var(--critical)">8 changes since the baseline was sealed. Worst: <span style="color:var(--critical)">critical</span>.</div>
+<div class="cards"><div class="card" style="--c:var(--line)"><b>10</b><span>watched</span></div><div class="card" style="--c:var(--critical)"><b>3</b><span>critical</span></div><div class="card" style="--c:var(--high)"><b>3</b><span>high</span></div><div class="card" style="--c:var(--medium)"><b>1</b><span>medium</span></div><div class="card" style="--c:var(--low)"><b>0</b><span>low</span></div><div class="card" style="--c:var(--info)"><b>1</b><span>info</span></div></div>
+<div class="filters"><button aria-pressed="true" data-min="0">all</button><button aria-pressed="false" data-min="1">low+</button><button aria-pressed="false" data-min="2">medium+</button><button aria-pressed="false" data-min="3">high+</button><button aria-pressed="false" data-min="4">critical+</button></div>
+<div class="list"><div class="f" data-rank="4"><span class="sev" style="--s:var(--critical)">critical</span><div><div class="p"><i>+</i>.cache/.update.sh</div><ul class="r"><li>new file</li><li>new hidden file</li><li>content matches: bash /dev/tcp reverse shell</li></ul><div class=ts><a class="t" href="https://attack.mitre.org/techniques/T1564/001/" title="Hide Artifacts: Hidden Files and Directories" rel="noopener">T1564.001</a><a class="t" href="https://attack.mitre.org/techniques/T1059/004/" title="Command and Scripting Interpreter: Unix Shell" rel="noopener">T1059.004</a></div></div></div><div class="f" data-rank="4"><span class="sev" style="--s:var(--critical)">critical</span><div><div class="p"><i>+</i>uploads/avatar.jpg.php</div><ul class="r"><li>new file</li><li>looks like a .jpg but executes as .php</li><li>content matches: command execution from request input</li></ul><div class=ts><a class="t" href="https://attack.mitre.org/techniques/T1036/007/" title="Masquerading: Double File Extension" rel="noopener">T1036.007</a><a class="t" href="https://attack.mitre.org/techniques/T1505/003/" title="Server Software Component: Web Shell" rel="noopener">T1505.003</a></div></div></div><div class="f" data-rank="4"><span class="sev" style="--s:var(--critical)">critical</span><div><div class="p"><i>~</i>wp-config.php</div><ul class="r"><li>content changed</li><li>content changed but mtime was preserved (timestomping)</li></ul><div class=ts><a class="t" href="https://attack.mitre.org/techniques/T1070/006/" title="Indicator Removal: Timestomp" rel="noopener">T1070.006</a></div></div></div><div class="f" data-rank="3"><span class="sev" style="--s:var(--high)">high</span><div><div class="p"><i>~</i>.ssh/authorized_keys</div><ul class="r"><li>content changed</li><li>SSH authorized keys</li></ul><div class=ts><a class="t" href="https://attack.mitre.org/techniques/T1098/004/" title="Account Manipulation: SSH Authorized Keys" rel="noopener">T1098.004</a></div></div></div><div class="f" data-rank="3"><span class="sev" style="--s:var(--high)">high</span><div><div class="p"><i>+</i>lib/libcache.so</div><ul class="r"><li>new file</li><li>new since the baseline, but its mtime claims 2019-03-14: backdated (or copied with preserved times)</li><li>ELF executable binary</li></ul><div class=ts><a class="t" href="https://attack.mitre.org/techniques/T1070/006/" title="Indicator Removal: Timestomp" rel="noopener">T1070.006</a><a class="t" href="https://attack.mitre.org/techniques/T1105/" title="Ingress Tool Transfer" rel="noopener">T1105</a></div></div></div><div class="f" data-rank="3"><span class="sev" style="--s:var(--high)">high</span><div><div class="p"><i>~</i>logs/access.log</div><ul class="r"><li>content changed</li><li>log shrank 66 -&gt; 26 bytes and no rotated copy holds the old content</li></ul><div class=ts><a class="t" href="https://attack.mitre.org/techniques/T1070/002/" title="Indicator Removal: Clear Linux or Mac System Logs" rel="noopener">T1070.002</a></div></div></div><div class="f" data-rank="2"><span class="sev" style="--s:var(--medium)">medium</span><div><div class="p"><i>~</i>about.html</div><ul class="r"><li>content changed</li></ul></div></div><div class="f" data-rank="0"><span class="sev" style="--s:var(--info)">info</span><div><div class="p"><i>~</i>logs/error.log</div><ul class="r"><li>log appended (+26 bytes), earlier content intact</li></ul></div></div></div>
+
+<footer>argus 1.0.0. The eyes are on the peacock's tail now.</footer>
+</main><script>
+document.querySelectorAll('.filters button').forEach(b=>b.addEventListener('click',()=>{
+ document.querySelectorAll('.filters button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+ const min=+b.dataset.min;document.querySelectorAll('.f').forEach(r=>{r.hidden=+r.dataset.rank<min})}));
+</script></body></html>

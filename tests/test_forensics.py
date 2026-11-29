@@ -107,6 +107,12 @@ class TestRecords(Forensics):
 
 @unittest.skipIf(os.name == "nt", "fast mode trusts ctime, which only POSIX protects")
 class TestFastMode(Forensics):
+    def setUp(self):
+        super().setUp()
+        # Some filesystems (Docker Desktop bind mounts, older ext3) keep ctime at jiffy resolution, so an
+        # edit made microseconds after the baseline can share its ctime. Real edits never land that fast.
+        time.sleep(0.05)
+
     def test_unchanged_files_are_not_rehashed(self):
         with mock.patch.object(core, "hash_file", wraps=core.hash_file) as spy:
             again = snapshot(self.root, reuse=self.base)
