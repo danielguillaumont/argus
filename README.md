@@ -14,27 +14,11 @@ a timestomped config, or a wiped log lands at the top in red. A typo fix in
 
 Pure Python standard library. No dependencies. Linux, macOS, Windows.
 
-```text
-$ argus scan www
-argus  7 files under watch, baseline sealed 2026-11-29T15:23:47Z
-   CRITICAL  + added     .cache/.update.sh
-                         new hidden file
-                         content matches: bash /dev/tcp reverse shell
-   CRITICAL  + added     uploads/avatar.jpg.php
-                         looks like a .jpg but executes as .php
-                         content matches: command execution from request input
-   CRITICAL  ~ modified  wp-config.php
-                         content changed but mtime was preserved (timestomping)
-   HIGH      ~ modified  .ssh/authorized_keys
-                         persistence or authentication path
-   HIGH      - removed   logs/access.log
-                         log or shell history removed (anti-forensics)
-   MEDIUM    ~ modified  about.html
-       6 changes, worst: critical
-```
+![argus triaging a staged compromise: a reverse shell, a disguised web shell and a timestomped config rank critical, a harmless edit ranks medium](docs/demo.svg)
 
-That's real output from [`examples/attack_demo.py`](examples/attack_demo.py),
-which stages a fake compromise in a temp directory. Run it yourself:
+That's real output (timestamp normalized) from [`examples/attack_demo.py`](examples/attack_demo.py),
+which stages a fake compromise in a temp directory
+([`tools/render_demo_svg.py`](tools/render_demo_svg.py) regenerates the image). Run it yourself:
 
 ```bash
 python examples/attack_demo.py
