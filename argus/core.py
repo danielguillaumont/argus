@@ -180,14 +180,20 @@ def iter_files(root: Path, ignores: Sequence[str]) -> Iterator[tuple[str, Path]]
                 yield rel, Path(dirpath) / name
 
 
-def hash_file(path: Path) -> str:
-    """SHA-256 of a file's contents, or of its target if it is a symlink."""
-    if path.is_symlink():
+def hash_file(path: Path, st: os.stat_result | None = None) -> str:
+    """SHA-256 of a file's contents, or of its target if it is a symlink.
+
+    Pass the ``lstat`` result if you have it: most watched files are small, and skipping a
+    second ``lstat`` and the read that only confirms EOF is a third of the syscalls per file.
+    """
+    if stat.S_ISLNK(st.st_mode) if st is not None else path.is_symlink():
         return hashlib.sha256(b"symlink:" + os.readlink(path).encode("utf-8", "surrogateescape")).hexdigest()
-    h = hashlib.sha256()
     with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(_CHUNK), b""):
-            h.update(chunk)
+        chunk = fh.read(_CHUNK)
+        h = hashlib.sha256(chunk)
+        if len(chunk) == _CHUNK:  # a short read of a regular file is EOF
+            for chunk in iter(lambda: fh.read(_CHUNK), b""):
+                h.update(chunk)
     return h.hexdigest()
 
 
@@ -203,7 +209,7 @@ def _record(path: Path, previous: FileRecord | None = None) -> FileRecord:
     st = _stat(path)
     rec = FileRecord("", st.st_size, stat.S_IMODE(st.st_mode), st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
     fast = previous is not None and FAST_SAFE and rec.same_inode_state(previous)
-    sha = previous.sha256 if fast else hash_file(path)
+    sha = previous.sha256 if fast else hash_file(path, st)
     return FileRecord(sha, rec.size, rec.mode, rec.mtime_ns, rec.ctime_ns, rec.ino)
 
 
