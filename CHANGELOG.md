@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+- **Provenance.** Every change is checked against dpkg, rpm, pip RECORD and git `HEAD`. Changes
+  that match a manifest are `explained` (info). A package file that no longer matches its
+  manifest is `critical` (T1554). A tracked file edited outside git is `high`. Edited conffiles
+  are named. On a real `apt-get install nginx`, all 69 changes under `/usr` are explained.
+- The baseline seals package versions and manifest hashes, so a manifest rewritten without a
+  version bump is caught (`forged`, critical) and explains nothing.
+- A new `.pth` file that no package installed is `high` (T1546).
+- `--no-provenance` and `--sysroot DIR` (for mounted images) on init, scan, watch and peacock.
+- JSON and SARIF findings carry a `provenance` object; the HTML report shows it as a chip.
+- MITRE ATT&CK technique IDs on every finding where the evidence is unambiguous, ATT&CK
+  Navigator layers, and `argus attack-layer`.
+
 ## 0.3.1
 
 - `FORCE_COLOR` turns on colored output for pipes and CI logs (`NO_COLOR` still wins).
