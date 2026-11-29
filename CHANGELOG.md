@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `FORCE_COLOR` turns on colored output for pipes and CI logs (`NO_COLOR` still wins).
+- README leads with a rendered screenshot of the attack demo (`tools/render_demo_svg.py`).
 - A baseline seal broken while `watch` is running is now recorded in the journal (it already exited 2).
 - `argus accept` takes paths relative to the watched root or to the current directory
   (`argus accept www www/about.html` works).

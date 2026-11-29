@@ -31,8 +31,10 @@ _GENERIC = {"content changed", "new file", "file removed", "moved, content uncha
 
 class _Style:
     def __init__(self, stream) -> None:
-        self.on = hasattr(stream, "isatty") and stream.isatty() and not os.environ.get("NO_COLOR")
-        if self.on and os.name == "nt":
+        tty = hasattr(stream, "isatty") and stream.isatty()
+        # NO_COLOR (no-color.org) wins; FORCE_COLOR turns color on for pipes, CI logs and screenshots.
+        self.on = not os.environ.get("NO_COLOR") and (tty or bool(os.environ.get("FORCE_COLOR")))
+        if self.on and tty and os.name == "nt":
             os.system("")  # turns on ANSI escape handling in the Windows console
 
     def __call__(self, code: str, text: str) -> str:

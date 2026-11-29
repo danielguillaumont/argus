@@ -1,0 +1,109 @@
+"""Render the attack demo's real, colored terminal output into docs/demo.svg.
+
+    python tools/render_demo_svg.py
+
+Runs examples/attack_demo.py with FORCE_COLOR=1, turns the ANSI colors into SVG text
+spans, and draws a terminal window around them. Rerun it whenever the output changes.
+"""
+
+import os
+import re
+import subprocess
+import sys
+from html import escape
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "docs" / "demo.svg"
+
+FG = "#d6deda"
+BG = "#0f1513"
+COLORS = {"31": "#ff7b72", "32": "#5fd39a", "33": "#f2c36b", "35": "#c9a7ff", "36": "#6fd0ea", "97": "#ffffff"}
+CRIT_BG = "#b3261e"
+CHAR_W, LINE_H, PAD, TOP = 8.4, 19, 20, 44
+SGR = re.compile(r"\x1b\[([0-9;]*)m")
+
+
+def run_demo() -> str:
+    env = dict(os.environ, FORCE_COLOR="1", PYTHONIOENCODING="utf-8")
+    env.pop("NO_COLOR", None)
+    proc = subprocess.run([sys.executable, str(ROOT / "examples" / "attack_demo.py")], env=env,
+                          capture_output=True, text=True, encoding="utf-8", cwd=str(ROOT))
+    text = proc.stdout
+    # Keep the screenshot short and machine-independent: drop temp paths and the report line.
+    lines = []
+    for line in text.splitlines():
+        plain = SGR.sub("", line)
+        if "baseline  " in plain or "report    " in plain or plain.startswith("(exit code"):
+            continue
+        line = re.sub(r"baseline sealed \S+", "baseline sealed 2026-11-29T22:04:11Z", line)
+        lines.append(line)
+    while lines and not SGR.sub("", lines[-1]).strip():
+        lines.pop()
+    return "\n".join(lines)
+
+
+def spans(line: str):
+    """Yield (text, fg, bold, dim, bg) runs for one line of ANSI text."""
+    fg, bold, dim, bg = FG, False, False, None
+    pos = 0
+    for m in SGR.finditer(line):
+        if m.start() > pos:
+            yield line[pos:m.start()], fg, bold, dim, bg
+        for code in (m.group(1) or "0").split(";"):
+            if code in ("", "0"):
+                fg, bold, dim, bg = FG, False, False, None
+            elif code == "1":
+                bold = True
+            elif code == "2":
+                dim = True
+            elif code == "41":
+                bg = CRIT_BG
+            elif code in COLORS:
+                fg = COLORS[code]
+        pos = m.end()
+    if pos < len(line):
+        yield line[pos:], fg, bold, dim, bg
+
+
+def render(text: str) -> str:
+    lines = text.split("\n")
+    cols = max(len(SGR.sub("", l)) for l in lines)
+    width = int(cols * CHAR_W + PAD * 2)
+    height = int(TOP + len(lines) * LINE_H + PAD)
+    body = []
+    for i, line in enumerate(lines):
+        y = TOP + i * LINE_H + 14
+        x = PAD
+        for chunk, fg, bold, dim, bg in spans(line):
+            w = len(chunk) * CHAR_W
+            if bg:
+                body.append(f'<rect x="{x:.1f}" y="{y - 14}" width="{w:.1f}" height="{LINE_H - 2}" rx="3" fill="{bg}"/>')
+            attrs = f'fill="{fg}"' + (' font-weight="700"' if bold else "") + (' opacity="0.6"' if dim else "")
+            if chunk.strip():
+                body.append(f'<text x="{x:.1f}" y="{y}" {attrs} xml:space="preserve">{escape(chunk)}</text>')
+            x += w
+    dots = "".join(f'<circle cx="{PAD + 6 + i * 18}" cy="20" r="6" fill="{c}"/>'
+                   for i, c in enumerate(("#ff5f57", "#febc2e", "#28c840")))
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
+        f'role="img" aria-label="argus triaging a staged web server compromise">'
+        f'<rect width="{width}" height="{height}" rx="10" fill="{BG}"/>{dots}'
+        f'<text x="{width / 2:.0f}" y="24" fill="#7d8a85" font-size="12" text-anchor="middle">argus — attack demo</text>'
+        f'<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14">{"".join(body)}</g></svg>\n'
+    )
+
+
+def main() -> int:
+    text = run_demo()
+    if "CRITICAL" not in text:
+        print("demo output looks wrong:\n" + text, file=sys.stderr)
+        return 1
+    OUT.parent.mkdir(exist_ok=True)
+    OUT.write_text(render(text), encoding="utf-8")
+    print(f"wrote {OUT.relative_to(ROOT)} ({len(text.splitlines())} lines)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
