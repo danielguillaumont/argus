@@ -41,6 +41,20 @@ class TestBackdated(Forensics):
         self.assertIn("T1070.006", f.techniques)
         self.assertIn("mtime claims 2019-01-01", " ".join(f.reasons))
 
+    def test_unpacked_archive_is_not_backdating(self):
+        """tar x / cp -p keep old mtimes on hundreds of files at once. That's a deploy, not an implant."""
+        since = self.since()
+        for i in range(25):
+            self.write(f"wp-includes/f{i}.php", f"<?php // {i}\n", mtime=OLD)
+        self.write("wp-includes/shell.php", "<?php system($_GET['c']); ?>\n", mtime=OLD)
+        found = self.findings(since)
+        f = found["wp-includes/f3.php"]
+        self.assertEqual(f.severity, "low")
+        self.assertNotIn("T1070.006", f.techniques)
+        self.assertIn("one of 26 new files", " ".join(f.reasons))
+        # Content signatures still run on every file in the burst.
+        self.assertEqual(found["wp-includes/shell.php"].severity, "critical")
+
     def test_honest_new_file_is_not(self):
         since = self.since()
         self.write("uploads/new.txt", "hi\n")
