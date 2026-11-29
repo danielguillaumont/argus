@@ -4,8 +4,8 @@
 > **whether you can prove it**, and **what it means in ATT&CK terms**. It also proves all of
 > that with numbers measured head-to-head against AIDE on a real Linux system.
 
-`CLAUDE.md` holds the operating rules. Progress is tracked in `docs/progress.md`. Decisions that
-deviate from this plan get an ADR in `docs/adr/`.
+Progress is tracked in `docs/progress.md`. Decisions that deviate from this plan get an ADR in
+`docs/adr/`.
 
 ---
 
@@ -217,4 +217,3 @@ YARA extra, Windows ADS detection, container image.
 - Benchmarks and real-world tests touch only throwaway CI VMs or Docker containers, never
   the developer's host system directories.
 - argus never deletes, quarantines or "fixes" files. It's a detector.
-- No AI attribution anywhere (commits, PRs, docs).
