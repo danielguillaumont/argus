@@ -1,0 +1,217 @@
+{
+  "machine": {
+    "argus": "0.7.0",
+    "python": "3.12.3",
+    "os": "Linux 6.6.87.2-microsoft-standard-WSL2",
+    "cpus": 8
+  },
+  "corpus": {
+    "attacks": 16,
+    "attacks_in_corpus": 16,
+    "detected": 16,
+    "techniques_matched": 16,
+    "worst_rank": 17,
+    "findings": 179,
+    "benign_changes": 163,
+    "benign_high": 1,
+    "benign_high_paths": [
+      "srv/www/site0/.htaccess"
+    ],
+    "rows": [
+      {
+        "attack": "web shell in uploads",
+        "path": "srv/www/site1/wp-content/uploads/2026/12/thumb.php",
+        "severity": "critical",
+        "detected": true,
+        "technique": "T1505.003",
+        "technique_matched": true,
+        "rank": 3
+      },
+      {
+        "attack": "obfuscated plugin backdoor",
+        "path": "srv/www/site2/wp-content/plugins/plugin5/inc/cache.php",
+        "severity": "critical",
+        "detected": true,
+        "technique": "T1505.003",
+        "technique_matched": true,
+        "rank": 4
+      },
+      {
+        "attack": "timestomped wp-config backdoor",
+        "path": "srv/www/site0/wp-config.php",
+        "severity": "critical",
+        "detected": true,
+        "technique": "T1070.006",
+        "technique_matched": true,
+        "rank": 2
+      },
+      {
+        "attack": "attacker SSH key",
+        "path": "root/.ssh/authorized_keys",
+        "severity": "high",
+        "detected": true,
+        "technique": "T1098.004",
+        "technique_matched": true,
+        "rank": 11
+      },
+      {
+        "attack": "cron persistence",
+        "path": "etc/cron.d/apt-check",
+        "severity": "high",
+        "detected": true,
+        "technique": "T1053.003",
+        "technique_matched": true,
+        "rank": 7
+      },
+      {
+        "attack": "systemd service persistence",
+        "path": "etc/systemd/system/dbus-update.service",
+        "severity": "high",
+        "detected": true,
+        "technique": "T1543.002",
+        "technique_matched": true,
+        "rank": 9
+      },
+      {
+        "attack": "sudoers drop-in",
+        "path": "etc/sudoers.d/99-www",
+        "severity": "high",
+        "detected": true,
+        "technique": "T1548.003",
+        "technique_matched": true,
+        "rank": 8
+      },
+      {
+        "attack": "ld.so.preload hijack",
+        "path": "etc/ld.so.preload",
+        "severity": "critical",
+        "detected": true,
+        "technique": "T1574.006",
+        "technique_matched": true,
+        "rank": 1
+      },
+      {
+        "attack": "reverse shell script",
+        "path": "var/tmp/.font-unix/.x.sh",
+        "severity": "critical",
+        "detected": true,
+        "technique": "T1059.004",
+        "technique_matched": true,
+        "rank": 6
+      },
+      {
+        "attack": "web shell behind a double extension",
+        "path": "srv/www/site0/wp-content/uploads/2026/12/avatar.jpg.php",
+        "severity": "high",
+        "detected": true,
+        "technique": "T1036.007",
+        "technique_matched": true,
+        "rank": 13
+      },
+      {
+        "attack": "backdated implant",
+        "path": "usr/lib/libcache.so",
+        "severity": "high",
+        "detected": true,
+        "technique": "T1070.006",
+        "technique_matched": true,
+        "rank": 14
+      },
+      {
+        "attack": "access log scrubbed",
+        "path": "var/log/auth.log",
+        "severity": "high",
+        "detected": true,
+        "technique": "T1070.002",
+        "technique_matched": true,
+        "rank": 16
+      },
+      {
+        "attack": "shell history wiped",
+        "path": "home/deploy/.bash_history",
+        "severity": "high",
+        "detected": true,
+        "technique": "T1070.003",
+        "technique_matched": true,
+        "rank": 10
+      },
+      {
+        "attack": "coin miner config",
+        "path": "var/tmp/.font-unix/config.json",
+        "severity": "high",
+        "detected": true,
+        "technique": "T1496",
+        "technique_matched": true,
+        "rank": 17
+      },
+      {
+        "attack": "python startup hook",
+        "path": "usr/lib/python3/dist-packages/zz-init.pth",
+        "severity": "high",
+        "detected": true,
+        "technique": "T1546",
+        "technique_matched": true,
+        "rank": 15
+      },
+      {
+        "attack": "new setuid binary",
+        "path": "usr/local/bin/.helper",
+        "severity": "critical",
+        "detected": true,
+        "technique": "T1548.001",
+        "technique_matched": true,
+        "rank": 5
+      }
+    ]
+  },
+  "throughput": {
+    "files": 7590,
+    "mib": 0.6,
+    "init_s": 8.64,
+    "scan_s": 10.49,
+    "fast_scan_s": 4.81,
+    "files_per_s": 724
+  },
+  "detect": {
+    "trials": 3,
+    "median_s": 0.142,
+    "max_s": 0.197
+  },
+  "wordpress": {
+    "version": "7.1.5",
+    "files": 3785,
+    "signature_hits": 0,
+    "high_or_worse": 3,
+    "examples": [
+      {
+        "path": ".htaccess",
+        "severity": "high",
+        "reasons": [
+          "new file",
+          "one of 3785 new files copied in with their old timestamps within a minute (an unpacked archive)",
+          "web server execution config (can turn uploads into code)",
+          "new hidden file"
+        ]
+      },
+      {
+        "path": "wp-content/plugins/akismet/.htaccess",
+        "severity": "high",
+        "reasons": [
+          "new file",
+          "one of 3785 new files copied in with their old timestamps within a minute (an unpacked archive)",
+          "web server execution config (can turn uploads into code)",
+          "new hidden file"
+        ]
+      },
+      {
+        "path": "wp-includes/ID3/module.audio.mp3.php",
+        "severity": "high",
+        "reasons": [
+          "new file",
+          "one of 3785 new files copied in with their old timestamps within a minute (an unpacked archive)",
+          "looks like a .mp3 but executes as .php"
+        ]
+      }
+    ]
+  }
+}

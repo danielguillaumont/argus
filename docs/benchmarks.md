@@ -99,6 +99,12 @@ being listed is all it can do. argus "found" an attack only if it rated it `high
 "Rank" is the attack's position in each tool's listing. AIDE lists added, removed and
 changed entries alphabetically. argus sorts by severity.
 
+What argus rated `high` or worse: the three attacks, and `/etc/pam.d/common-auth`, which
+`pam-auth-update` regenerated during the install. A PAM auth stack edit nobody planned is
+something a human should look at, so that one stays. Two other highs from the first run are
+now fixed: `nginx.service` enable links (the package enabling its own unit, now explained) and
+apt's `eipp.log.xz` (a snapshot apt rewrites on every run, now `low`).
+
 **Limits.**
 
 - AIDE is far more configurable than its stock config shows. A tuned AIDE config would report
