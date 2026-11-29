@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - `FORCE_COLOR` turns on colored output for pipes and CI logs (`NO_COLOR` still wins).
 - README leads with a rendered screenshot of the attack demo (`tools/render_demo_svg.py`).

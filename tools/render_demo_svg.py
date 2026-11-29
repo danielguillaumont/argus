@@ -100,7 +100,7 @@ def main() -> int:
         print("demo output looks wrong:\n" + text, file=sys.stderr)
         return 1
     OUT.parent.mkdir(exist_ok=True)
-    OUT.write_text(render(text), encoding="utf-8")
+    OUT.write_text(render(text), encoding="utf-8", newline="\n")
     print(f"wrote {OUT.relative_to(ROOT)} ({len(text.splitlines())} lines)")
     return 0
 
