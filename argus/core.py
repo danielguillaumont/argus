@@ -36,13 +36,41 @@ class FileRecord:
     size: int
     mode: int
     mtime_ns: int
+    # Inode change time. Userspace can set mtime (``touch -d``) but not ctime: the kernel stamps
+    # it on every write, chmod and rename. 0 means unknown (a format-1 baseline). On Windows
+    # this is the creation time, which userspace *can* set, so argus leans on it less there.
+    ctime_ns: int = 0
+    ino: int = 0
 
     def to_json(self) -> dict:
-        return {"sha256": self.sha256, "size": self.size, "mode": self.mode, "mtime_ns": self.mtime_ns}
+        return {
+            "sha256": self.sha256,
+            "size": self.size,
+            "mode": self.mode,
+            "mtime_ns": self.mtime_ns,
+            "ctime_ns": self.ctime_ns,
+            "ino": self.ino,
+        }
 
     @classmethod
     def from_json(cls, data: dict) -> FileRecord:
-        return cls(data["sha256"], int(data["size"]), int(data["mode"]), int(data["mtime_ns"]))
+        return cls(
+            data["sha256"],
+            int(data["size"]),
+            int(data["mode"]),
+            int(data["mtime_ns"]),
+            int(data.get("ctime_ns", 0)),
+            int(data.get("ino", 0)),
+        )
+
+    def same_inode_state(self, other: FileRecord) -> bool:
+        """Size, mtime, ctime and inode all unchanged: the content can't have changed (POSIX)."""
+        return bool(self.ctime_ns) and (self.size, self.mtime_ns, self.ctime_ns, self.ino) == (
+            other.size,
+            other.mtime_ns,
+            other.ctime_ns,
+            other.ino,
+        )
 
 
 Snapshot = dict[str, FileRecord]
@@ -160,9 +188,16 @@ def _stat(path: Path) -> os.stat_result:
     return path.lstat()
 
 
-def _record(path: Path) -> FileRecord:
+# Fast mode trusts ctime, which only POSIX kernels guarantee userspace can't set.
+FAST_SAFE = os.name != "nt"
+
+
+def _record(path: Path, previous: FileRecord | None = None) -> FileRecord:
     st = _stat(path)
-    return FileRecord(hash_file(path), st.st_size, stat.S_IMODE(st.st_mode), st.st_mtime_ns)
+    rec = FileRecord("", st.st_size, stat.S_IMODE(st.st_mode), st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
+    fast = previous is not None and FAST_SAFE and rec.same_inode_state(previous)
+    sha = previous.sha256 if fast else hash_file(path)
+    return FileRecord(sha, rec.size, rec.mode, rec.mtime_ns, rec.ctime_ns, rec.ino)
 
 
 def snapshot(
@@ -170,18 +205,24 @@ def snapshot(
     ignores: Sequence[str] = DEFAULT_IGNORES,
     eyes: int = DEFAULT_EYES,
     errors: list[tuple[str, str]] | None = None,
+    reuse: Snapshot | None = None,
 ) -> Snapshot:
     """Hash every watched file under ``root`` using ``eyes`` parallel workers.
 
     Files that can't be read are skipped and reported via ``errors`` as
     ``(path, reason)`` pairs, so one locked file never blinds the whole scan.
+
+    With ``reuse`` (fast mode), a file whose size, mtime, ctime and inode all match its record
+    there keeps that record's hash instead of being re-read. Only on POSIX, where ctime can't be
+    forged from userspace.
     """
     files = list(iter_files(root, ignores))
+    reuse = reuse or {}
 
     def work(item: tuple[str, Path]):
         rel, full = item
         try:
-            return rel, _record(full), None
+            return rel, _record(full, reuse.get(rel)), None
         except OSError as exc:
             return rel, None, exc.strerror or str(exc)
 
@@ -195,15 +236,18 @@ def snapshot(
     return result
 
 
-def glance(root: Path, ignores: Sequence[str] = DEFAULT_IGNORES) -> dict[str, tuple[int, int, int]]:
-    """Cheap stat-only look: ``{path: (size, mode, mtime_ns)}``. No hashing."""
+def glance(root: Path, ignores: Sequence[str] = DEFAULT_IGNORES) -> dict[str, tuple[int, int, int, int, int]]:
+    """Cheap stat-only look: ``{path: (size, mode, mtime_ns, ctime_ns, ino)}``. No hashing.
+
+    ctime is in here because a timestomper resets mtime, and the kernel still moves ctime.
+    """
     out = {}
     for rel, full in iter_files(root, ignores):
         try:
             st = _stat(full)
         except OSError:
             continue
-        out[rel] = (st.st_size, stat.S_IMODE(st.st_mode), st.st_mtime_ns)
+        out[rel] = (st.st_size, stat.S_IMODE(st.st_mode), st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
     return out
 
 
