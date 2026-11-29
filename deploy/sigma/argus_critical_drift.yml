@@ -1,0 +1,20 @@
+title: 'argus: critical file integrity drift'
+id: c5fc1952-51d4-4ba3-b37c-45cf2965c774
+status: experimental
+description: 'argus rated a file change critical: a content signature (web shell, reverse shell, miner), a timestomped edit, a new setuid binary, or a package file that no longer matches its package.'
+author: argus contributors
+date: 2026-11-29
+tags:
+  - attack.persistence
+  - attack.defense-evasion
+logsource:
+  product: argus
+  service: fim
+detection:
+  selection:
+    event.dataset: argus.drift
+    argus.severity: critical
+  condition: selection
+falsepositives:
+  - 'A package installed outside the package manager (make install over a packaged path)'
+level: critical

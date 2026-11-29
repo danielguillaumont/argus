@@ -20,6 +20,8 @@ from pathlib import Path
 from .seal import ArgusError, SealBroken
 
 NAMESPACE = "argus-baseline"
+# Evidence packs sign under their own namespace, so one can never be replayed as a baseline signature.
+EVIDENCE_NAMESPACE = "argus-evidence"
 _TIMEOUT = 120
 
 
@@ -49,19 +51,19 @@ def _why(proc: subprocess.CompletedProcess) -> str:
     return f": {lines[-1]}" if lines else ""
 
 
-def sign(baseline: Path, key: Path) -> Path:
+def sign(baseline: Path, key: Path, namespace: str = NAMESPACE) -> Path:
     """Write ``<baseline>.sig``. ssh-keygen may prompt for the key's passphrase or touch."""
     baseline, out = Path(baseline), sig_path(baseline)
     if not Path(key).exists():
         raise ArgusError(f"signing key {key} not found")
     out.unlink(missing_ok=True)  # ssh-keygen refuses to overwrite
-    proc = _run(["-Y", "sign", "-f", str(key), "-n", NAMESPACE, str(baseline)])
+    proc = _run(["-Y", "sign", "-f", str(key), "-n", namespace, str(baseline)])
     if proc.returncode or not out.exists():
         raise ArgusError(f"ssh-keygen could not sign {baseline}{_why(proc)}")
     return out
 
 
-def verify(baseline: Path, allowed_signers: Path, identity: str | None = None) -> str:
+def verify(baseline: Path, allowed_signers: Path, identity: str | None = None, namespace: str = NAMESPACE) -> str:
     """Check ``<baseline>.sig`` against an allowed-signers file. Returns the signer's principal.
 
     Raises :class:`SealBroken` (exit 2) when the signature is missing, wrong or from a stranger.
@@ -76,15 +78,17 @@ def verify(baseline: Path, allowed_signers: Path, identity: str | None = None) -
         found = _run(["-Y", "find-principals", "-s", str(sig), "-f", str(allowed_signers)])
         principals = found.stdout.decode("utf-8", "replace").split()
         if found.returncode or not principals:
-            raise SealBroken("baseline signature is not from any key in the allowed-signers file")
+            raise SealBroken(f"{baseline.name} signature is not from any key in the allowed-signers file")
         identity = principals[0]
     data = baseline.read_bytes()
     proc = _run(
-        ["-Y", "verify", "-f", str(allowed_signers), "-I", identity, "-n", NAMESPACE, "-s", str(sig)],
+        ["-Y", "verify", "-f", str(allowed_signers), "-I", identity, "-n", namespace, "-s", str(sig)],
         stdin=data,
     )
     if proc.returncode:
-        raise SealBroken(f"baseline SSH signature does not verify for {identity}: the baseline or .sig was altered")
+        raise SealBroken(
+            f"{baseline.name} SSH signature does not verify for {identity}: the file or its .sig was altered"
+        )
     return identity
 
 

@@ -1,0 +1,23 @@
+title: 'argus: web shell planted or injected'
+id: 78b863dd-7d66-43fe-8db0-e7cee1f9d7f1
+status: experimental
+description: 'argus matched a web shell signature (command execution or eval of request data) in a new or modified file.'
+author: argus contributors
+date: 2026-11-29
+tags:
+  - attack.persistence
+  - attack.t1505.003
+logsource:
+  product: argus
+  service: fim
+detection:
+  selection:
+    event.dataset: argus.drift
+    threat.technique.subtechnique.id: T1505.003
+    argus.severity:
+      - high
+      - critical
+  condition: selection
+falsepositives:
+  - 'Security tooling or test fixtures that contain web shell samples'
+level: critical

@@ -1,0 +1,21 @@
+title: 'argus: new file with a backdated timestamp'
+id: 26771d0f-f336-4092-ba63-956a43f4a7d1
+status: experimental
+description: 'A file appeared after the baseline was sealed, but its mtime claims it is older than the baseline, while its kernel-set ctime is new. That is touch -d or touch -r (T1070.006). Bulk archive extraction is already excluded by argus.'
+author: argus contributors
+date: 2026-11-29
+tags:
+  - attack.defense-evasion
+  - attack.t1070.006
+logsource:
+  product: argus
+  service: fim
+detection:
+  selection:
+    event.dataset: argus.drift
+    event.action: file-added
+    threat.technique.subtechnique.id: T1070.006
+  condition: selection
+falsepositives:
+  - 'A single file restored from a backup with preserved times'
+level: high
