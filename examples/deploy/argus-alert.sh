@@ -6,14 +6,13 @@
 set -eu
 
 url=$(cat /etc/argus/webhook)
-findings=$(cat)
 
-summary=$(printf '%s' "$findings" | python3 -c '
+summary=$(python3 -c '
 import json, sys
 d = json.load(sys.stdin)
-lines = [f"argus: {len(d[\"findings\"])} change(s) on {d[\"root\"]}, worst {d[\"worst\"]}"]
+lines = ["argus: %d change(s) on %s, worst %s" % (len(d["findings"]), d["root"], d["worst"])]
 for f in d["findings"][:10]:
-    lines.append(f"[{f[\"severity\"].upper()}] {f[\"kind\"]} {f[\"path\"]}")
+    lines.append("[%s] %s %s" % (f["severity"].upper(), f["kind"], f["path"]))
 print(json.dumps({"text": "\n".join(lines)}))
 ')
 
