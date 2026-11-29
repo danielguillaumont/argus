@@ -264,6 +264,10 @@ class TestDpkgCache(Fixture):
         with mock.patch.object(dpkg, "time") as clock:
             clock.time_ns.return_value = time.time_ns() + 10 * 10**9
             cached = dpkg.Dpkg.load(self.sys)
+        # The kernel stamps file times from a coarse clock (a few ms). A same-size rewrite inside the
+        # same tick as the original write is indistinguishable by stat. A real attacker's rewrite
+        # comes after the cache was filled, so let one tick pass, as it would.
+        time.sleep(0.05)
         self.install("coreutils", "9.4-3", {"usr/bin/ls": ELF + b"ls2"})
         self.assertIsNot(dpkg.Dpkg.load(self.sys), cached)
 
