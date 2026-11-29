@@ -157,13 +157,13 @@ Fail a pipeline if anything touches your build output after it was produced:
 
 ```yaml
 - run: make build
-- uses: danielguillaumont/argus@v0.3.0
+- uses: danielguillaumont/argus@v0.3.1
   with:
     path: dist
     init: "true"           # seal dist/ right here...
     key: ${{ secrets.ARGUS_KEY }}
 - run: ./sign-and-upload.sh   # ...then make sure nothing after this mutates it
-- uses: danielguillaumont/argus@v0.3.0
+- uses: danielguillaumont/argus@v0.3.1
   id: argus
   with:
     path: dist
