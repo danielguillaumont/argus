@@ -93,7 +93,7 @@ and only those. Unchanged files are never re-read for signatures.
 ## Install
 
 ```bash
-pip install git+https://github.com/<you>/argus
+pip install git+https://github.com/danielguillaumont/argus
 # or run straight from a checkout:
 python -m argus --help
 ```
@@ -153,13 +153,13 @@ Fail a pipeline if anything touches your build output after it was produced:
 
 ```yaml
 - run: make build
-- uses: <you>/argus@v0.2.0
+- uses: danielguillaumont/argus@v0.2.0
   with:
     path: dist
     init: "true"           # seal dist/ right here...
     key: ${{ secrets.ARGUS_KEY }}
 - run: ./sign-and-upload.sh   # ...then make sure nothing after this mutates it
-- uses: <you>/argus@v0.2.0
+- uses: danielguillaumont/argus@v0.2.0
   with:
     path: dist
     fail-on: low
