@@ -53,6 +53,9 @@ ATT&CK version 16. Import [`attack-coverage.json`](attack-coverage.json) into th
 |---|---|---|
 | content changed but mtime was preserved | critical | [T1070.006](https://attack.mitre.org/techniques/T1070/006/) Indicator Removal: Timestomp |
 | mtime moved backwards | high | [T1070.006](https://attack.mitre.org/techniques/T1070/006/) Indicator Removal: Timestomp |
+| new file whose mtime predates the baseline while its ctime doesn't (backdated) | high | [T1070.006](https://attack.mitre.org/techniques/T1070/006/) Indicator Removal: Timestomp |
+| log rewritten or shrunk with no rotated copy | high | [T1070.002](https://attack.mitre.org/techniques/T1070/002/) Indicator Removal: Clear Linux or Mac System Logs |
+| shell history rewritten or shrunk | high | [T1070.003](https://attack.mitre.org/techniques/T1070/003/) Indicator Removal: Clear Command History |
 | log removed | high | [T1070.002](https://attack.mitre.org/techniques/T1070/002/) Indicator Removal: Clear Linux or Mac System Logs |
 | shell history removed | high | [T1070.003](https://attack.mitre.org/techniques/T1070/003/) Indicator Removal: Clear Command History |
 | gained setuid/setgid bit, or a new setuid/setgid file | critical | [T1548.001](https://attack.mitre.org/techniques/T1548/001/) Abuse Elevation Control Mechanism: Setuid and Setgid |

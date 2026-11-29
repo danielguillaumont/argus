@@ -15,13 +15,16 @@ MITRE ATT&CK technique it points to:
 from __future__ import annotations
 
 import fnmatch
+import gzip
+import hashlib
 import re
 import stat
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-from .core import Changes, Snapshot
+from .core import Changes, FileRecord, Snapshot
 
 SEVERITIES: tuple[str, ...] = ("info", "low", "medium", "high", "critical")
 RANK = {name: i for i, name in enumerate(SEVERITIES)}
@@ -261,6 +264,8 @@ def rule_techniques() -> list[str]:
     # Provenance rules (argus/provenance): a package or wheel file that no longer matches its manifest,
     # and a .pth file no package installed.
     out += ["T1554", "T1546"]
+    # Forensic timestamps and log integrity: backdated new file, rewritten log, rewritten history.
+    out += ["T1070.006", "T1070.002", "T1070.003"]
     return out
 
 
@@ -313,6 +318,28 @@ def _check_mode(f: Finding, old: int, new: int) -> None:
         f.bump("medium", "became executable", ("T1222.002",))
 
 
+# A file written during the seal itself can carry an mtime a moment before ``created``.
+_BACKDATE_SLACK_NS = 120 * 10**9
+
+
+def _check_backdated(f: Finding, rec: FileRecord, since_ns: int | None) -> None:
+    """A file that's new since the seal but claims an mtime from before it.
+
+    ``touch -d`` and ``touch -r`` set mtime. The kernel sets ctime to *now* and userspace
+    can't change it. So a new file whose mtime predates the baseline and whose ctime doesn't
+    was backdated, or copied in with timestamps preserved (``cp -p``, ``tar x``, ``rsync -a``).
+    """
+    if not since_ns or not rec.ctime_ns:
+        return
+    if rec.ctime_ns >= since_ns and rec.mtime_ns < since_ns - _BACKDATE_SLACK_NS:
+        claimed = datetime.fromtimestamp(rec.mtime_ns / 1e9, timezone.utc).strftime("%Y-%m-%d")
+        f.bump(
+            "high",
+            f"new since the baseline, but its mtime claims {claimed}: backdated (or copied with preserved times)",
+            ("T1070.006",),
+        )
+
+
 def is_log(path: str) -> bool:
     p = PurePosixPath(path)
     return p.name in _LOG_NAMES or p.suffix == ".log" or "log" in p.parts or "logs" in p.parts
@@ -322,14 +349,76 @@ def is_history(path: str) -> bool:
     return PurePosixPath(path).name in _HISTORY_NAMES
 
 
-def triage(changes: Changes, old: Snapshot, new: Snapshot, root: Path) -> list[Finding]:
-    """Turn a diff into findings, sorted most severe first."""
+def _prefix_matches(path: Path, size: int, sha256: str) -> bool:
+    """Do the first ``size`` bytes of ``path`` (gunzipped if ``.gz``) hash to ``sha256``?"""
+    h = hashlib.sha256()
+    try:
+        opener = gzip.open if path.suffix == ".gz" else open
+        with opener(path, "rb") as fh:
+            left = size
+            while left:
+                chunk = fh.read(min(left, 1 << 20))
+                if not chunk:
+                    return False
+                h.update(chunk)
+                left -= len(chunk)
+    except (OSError, EOFError, gzip.BadGzipFile):
+        return False
+    return h.hexdigest() == sha256
+
+
+def _rotated_to(path: str, before: FileRecord, new: Snapshot, root: Path) -> str | None:
+    """Where did a rotated log's old content go? ``x.log.1``, ``x.log.1.gz``, ``x.log-20261129``..."""
+    p = PurePosixPath(path)
+    prefix = str(p.parent / p.name) if str(p.parent) != "." else p.name
+    candidates = sorted(c for c in new if c != path and c.startswith((prefix + ".", prefix + "-")))
+    for cand in candidates[:8]:
+        if _prefix_matches(root / cand, before.size, before.sha256):
+            return cand
+    return None
+
+
+def _log_change(f: Finding, path: str, a: FileRecord, b: FileRecord, new: Snapshot, root: Path) -> None:
+    """Logs are supposed to grow. Only rewriting or truncating one is suspicious."""
+    technique = ("T1070.003",) if is_history(path) else ("T1070.002",)
+    what = "shell history" if is_history(path) else "log"
+    if b.size >= a.size and _prefix_matches(root / path, a.size, a.sha256):
+        f.severity, f.reasons = "info", [f"{what} appended (+{b.size - a.size} bytes), earlier content intact"]
+        return
+    rotated = _rotated_to(path, a, new, root)
+    if rotated:
+        f.severity, f.reasons = "info", [f"{what} rotated: earlier content is now in {rotated}"]
+        return
+    if b.size < a.size:
+        f.bump("high", f"{what} shrank {a.size} -> {b.size} bytes and no rotated copy holds the old content", technique)
+    else:
+        f.bump("high", f"{what} rewritten: earlier content changed (anti-forensics?)", technique)
+
+
+def triage(
+    changes: Changes,
+    old: Snapshot,
+    new: Snapshot,
+    root: Path,
+    since_ns: int | None = None,
+) -> list[Finding]:
+    """Turn a diff into findings, sorted most severe first.
+
+    ``since_ns`` is when the baseline was sealed. It enables the backdated-new-file rule.
+    """
     root = Path(root)
     findings: list[Finding] = []
 
     for path in changes.modified:
         f = Finding("modified", path, "medium", ["content changed"])
         a, b = old[path], new[path]
+        if is_log(path) or is_history(path):
+            # Logs record attacks (web shell requests, scanner payloads), so content signatures
+            # would cry wolf. What matters is whether history was rewritten.
+            _log_change(f, path, a, b, new, root)
+            _check_name(f, path)
+            findings.append(f)
+            continue
         if b.mtime_ns == a.mtime_ns:
             f.bump("critical", "content changed but mtime was preserved (timestomping)", ("T1070.006",))
         elif b.mtime_ns < a.mtime_ns:
@@ -340,9 +429,12 @@ def triage(changes: Changes, old: Snapshot, new: Snapshot, root: Path) -> list[F
 
     for path in changes.added:
         f = Finding("added", path, "low", ["new file"])
+        rec = new[path]
+        _check_backdated(f, rec, since_ns)
         _check_name(f, path)
-        _check_content(f, root / path)
-        if new[path].mode & (stat.S_ISUID | stat.S_ISGID):
+        if not is_log(path):
+            _check_content(f, root / path)
+        if rec.mode & (stat.S_ISUID | stat.S_ISGID):
             f.bump("critical", "new file is setuid/setgid", ("T1548.001",))
         findings.append(f)
 

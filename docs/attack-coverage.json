@@ -123,7 +123,7 @@
     {
       "techniqueID": "T1070.002",
       "tactic": "defense-evasion",
-      "score": 1,
+      "score": 2,
       "comment": "Indicator Removal: Clear Linux or Mac System Logs",
       "enabled": true,
       "showSubtechniques": true
@@ -131,7 +131,7 @@
     {
       "techniqueID": "T1070.003",
       "tactic": "defense-evasion",
-      "score": 1,
+      "score": 2,
       "comment": "Indicator Removal: Clear Command History",
       "enabled": true,
       "showSubtechniques": true
@@ -139,7 +139,7 @@
     {
       "techniqueID": "T1070.006",
       "tactic": "defense-evasion",
-      "score": 2,
+      "score": 3,
       "comment": "Indicator Removal: Timestomp",
       "enabled": true,
       "showSubtechniques": true
