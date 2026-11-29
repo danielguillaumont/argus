@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>argus: the file integrity monitor that tells you which changes are an attack</title>
+<meta name="description" content="A hundred-eyed file integrity monitor: sealed baselines, threat triage with MITRE ATT&CK, package-manager provenance, and a history the attacker can't erase. Zero dependencies.">
+<style>
+  :root {
+    --bg: #0f1513; --panel: #151d1a; --line: #24302b; --text: #d6deda; --muted: #8a9893;
+    --accent: #6fd0ea; --crit: #ff7b72; --ok: #5fd39a; --warn: #f2c36b; --violet: #c9a7ff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f7f8f6; --panel: #ffffff; --line: #dfe4e1; --text: #1b2421; --muted: #5d6b66;
+            --accent: #0b7894; --crit: #b3261e; --ok: #1d7a4c; --warn: #8a5a00; --violet: #6b3fb8; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 0 16px 80px; }
+  header { padding: 72px 0 32px; }
+  .eyebrow { font: 600 13px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+  h1 { font-size: clamp(32px, 6vw, 54px); line-height: 1.08; margin: 14px 0 18px; letter-spacing: -.02em; }
+  h1 em { font-style: normal; color: var(--crit); }
+  h2 { font-size: 28px; margin: 64px 0 12px; letter-spacing: -.01em; }
+  p.lede { font-size: 20px; color: var(--muted); max-width: 720px; margin: 0; }
+  pre, code { font-family: var(--mono); font-size: 14px; }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; overflow-x: auto; }
+  code { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+  pre code { border: 0; padding: 0; background: none; }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+  .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; border: 1px solid var(--line);
+         color: var(--text); text-decoration: none; font-weight: 600; }
+  .btn.primary { background: var(--accent); color: #06232b; border-color: var(--accent); }
+  figure { margin: 32px 0 0; }
+  figure img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); display: block; }
+  figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 20px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .stat b { display: block; font: 700 30px/1.1 var(--mono); color: var(--accent); }
+  .stat span { color: var(--muted); font-size: 14px; }
+  .layers { display: grid; gap: 10px; margin-top: 16px; }
+  .layer { display: grid; grid-template-columns: 220px 1fr; gap: 16px; background: var(--panel);
+           border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 14px 18px; }
+  .layer h3 { margin: 0; font-size: 16px; }
+  .layer p { margin: 0; color: var(--muted); font-size: 15px; }
+  @media (max-width: 640px) { .layer { grid-template-columns: 1fr; gap: 4px; } }
+  .table { overflow-x: auto; margin-top: 16px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.win { color: var(--ok); font-weight: 600; }
+  .rank { font-family: var(--mono); }
+  .bad { color: var(--crit); }
+  footer { margin-top: 72px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 20px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="eyebrow">argus · file integrity monitoring</div>
+  <h1>Every FIM tells you files changed.<br>argus tells you <em>which ones are an attack</em>.</h1>
+  <p class="lede">It seals a baseline you can trust, triages every change by how bad it looks, asks
+  the package manager whether it expected it, and keeps a history the intruder can't erase.
+  Pure Python, zero dependencies, Linux, macOS and Windows.</p>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/danielguillaumont/argus">GitHub</a>
+    <a class="btn" href="https://github.com/danielguillaumont/argus#measured-not-claimed">Benchmarks</a>
+    <a class="btn" href="siem.html">SIEM &amp; audit</a>
+  </div>
+</header>
+
+<pre><code>pip install git+https://github.com/danielguillaumont/argus
+argus demo        # a staged break-in in a temp dir, caught in about ten seconds</code></pre>
+
+<figure>
+  <img src="demo.svg" alt="argus demo output: six planted attacks ranked critical and high above two harmless edits, a forged baseline refused, and the journal still showing the scan that caught the intruder">
+  <figcaption>Real output of <code>argus demo</code>. Every "attack" is inert text in a throwaway directory.</figcaption>
+</figure>
+
+<h2>Measured, not claimed</h2>
+<p>Same Ubuntu filesystem, <code>apt-get install nginx</code>, then a web shell, a timestomped
+<code>/usr/bin/yes</code> and an attacker SSH key hidden in the churn.</p>
+<div class="table"><table>
+  <tr><th></th><th>AIDE <span data-bench="headtohead.aide.version">0.18.6</span> (stock config)</th><th>argus</th></tr>
+  <tr><td>entries to read</td><td><span data-bench="headtohead.aide.reported">288</span></td>
+      <td class="win"><span data-bench="headtohead.argus.shown">31</span> (<span data-bench="headtohead.argus.explained">166</span> explained by dpkg and folded away)</td></tr>
+  <tr><td>where the three attacks appear</td>
+      <td class="rank bad">#<span data-bench="headtohead.aide.ranks.0">221</span>, #<span data-bench="headtohead.aide.ranks.1">260</span>, #<span data-bench="headtohead.aide.ranks.2">50</span></td>
+      <td class="rank win">#<span data-bench="headtohead.argus.ranks.0">2</span>, #<span data-bench="headtohead.argus.ranks.1">1</span>, #<span data-bench="headtohead.argus.ranks.2">4</span></td></tr>
+  <tr><td>findings at <code>high</code> or worse</td><td>no severities</td>
+      <td class="win"><span data-bench="headtohead.argus.high_or_worse">4</span></td></tr>
+  <tr><td>check time</td><td><span data-bench="headtohead.aide.check_s">215.4</span> s</td>
+      <td class="win"><span data-bench="headtohead.argus.scan_s">18.4</span> s</td></tr>
+</table></div>
+<div class="stats">
+  <div class="stat"><b><span data-bench="corpus.detected">16</span>/<span data-bench="corpus.attacks">16</span></b><span>planted attacks rated high or worse, each with its ATT&amp;CK technique</span></div>
+  <div class="stat"><b><span data-bench="wordpress.signature_hits">0</span></b><span>content-signature hits across <span data-bench="wordpress.files">3785</span> real WordPress files</span></div>
+  <div class="stat"><b><span data-bench="detect.median_s">0.142</span> s</b><span>median time from a dropped web shell to an alert (inotify)</span></div>
+  <div class="stat"><b><span data-bench="corpus.benign_high">1</span>/<span data-bench="corpus.benign_changes">163</span></b><span>benign changes flagged high (an edited <code>.htaccess</code>, on purpose)</span></div>
+</div>
+<p style="color:var(--muted);font-size:14px">Every number here is generated by <code>bench/</code>, rerun by CI on every push, and checked against this page by a test. <a href="benchmarks.html">Method and limits.</a></p>
+
+<h2>Five questions, five layers</h2>
+<div class="layers">
+  <div class="layer"><h3>Did anything change?</h3><p>SHA-256 of every file, plus size, mode, mtime, ctime and inode, against a baseline sealed with HMAC-SHA256. Fast rescans skip files whose inode state is untouched.</p></div>
+  <div class="layer"><h3>Does it look like an attack?</h3><p>Web shell and reverse-shell signatures, timestomping (content changed, mtime didn't), backdated new files (old mtime, kernel-fresh ctime), rewritten logs vs honest appends and rotation, persistence paths. Each finding carries its MITRE ATT&amp;CK technique.</p></div>
+  <div class="layer"><h3>Did someone we trust do it?</h3><p>dpkg, rpm, pip RECORD and git are asked. An upgrade drops to info. A packaged binary that no longer matches its package is critical. A package manifest rewritten without a version bump is critical too, and explains nothing.</p></div>
+  <div class="layer"><h3>Can the attacker hide it?</h3><p>SSH-signed baselines (the box holds only the public key), a hash-chained journal, a witness that catches truncation, and a heartbeat that notices when the watcher is silenced.</p></div>
+  <div class="layer"><h3>Who needs to know?</h3><p>Terminal, HTML report, SARIF for GitHub code scanning, ECS and CEF for the SIEM with six Sigma rules, and evidence packs for auditors (PCI DSS 11.5.2, NIST SI-7, SOC 2 CC7.1).</p></div>
+</div>
+
+<h2>Why "argus"?</h2>
+<p>Argus Panoptes was the hundred-eyed giant Hera set to watch over Io. Some of his eyes were always open.
+Hermes lulled every one of them to sleep with stories and killed him. argus the tool watches the same way: cheap
+checks on every tick, every eye open on the deep scans. It's built for the day Hermes comes back. If he rewrites
+the baseline, argus says <code>HERMES WAS HERE</code> and exits 2. The HTML report is called the peacock, after the
+bird Hera gave Argus's eyes to.</p>
+
+<footer>MIT licensed · <a href="https://github.com/danielguillaumont/argus">source</a> ·
+<a href="provenance.html">provenance</a> · <a href="siem.html">SIEM &amp; audit</a> · <a href="benchmarks.html">benchmarks</a></footer>
+</main>
+</body>
+</html>

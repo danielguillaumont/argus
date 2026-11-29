@@ -6,6 +6,7 @@ ordinary churn as high, this fails before the README can claim otherwise.
 
 import json
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -63,6 +64,17 @@ class TestPublishedNumbers(unittest.TestCase):
         text = run.README.read_text(encoding="utf-8")
         block = text[text.index(run.START) : text.index(run.END) + len(run.END)]
         self.assertEqual(block, run.render(self.saved), "run: python bench/run.py --write-readme")
+
+    def test_site_numbers_match_the_results(self):
+        """docs/index.html marks every number it quotes with data-bench="path.into.results"."""
+        page = (run.ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+        quoted = re.findall(r'data-bench="([\w.]+)">([^<]*)<', page)
+        self.assertGreater(len(quoted), 15)
+        for path, shown in quoted:
+            value = self.saved
+            for part in path.split("."):
+                value = value[int(part)] if isinstance(value, list) else value[part]
+            self.assertEqual(shown, str(value), f"docs/index.html shows {shown} for {path}, results say {value}")
 
     def test_saved_corpus_matches_a_fresh_run(self):
         if os.name == "nt":
