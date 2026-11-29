@@ -23,12 +23,19 @@ class TestCorpus(unittest.TestCase):
         cls.c = run.corpus()
 
     def test_every_attack_is_high_or_worse(self):
-        missed = [r["attack"] for r in self.c["rows"] if not r["detected"]]
+        missed = [r["attack"] for r in self.c["rows"] if not r["detected"] and not r["blocked"]]
         self.assertEqual(missed, [])
 
     def test_every_attack_carries_its_technique(self):
-        wrong = [r["attack"] for r in self.c["rows"] if not r["technique_matched"]]
+        wrong = [r["attack"] for r in self.c["rows"] if not r["technique_matched"] and not r["blocked"]]
         self.assertEqual(wrong, [])
+
+    def test_no_fixture_was_blocked(self):
+        if self.c["blocked"] and os.name == "nt":
+            self.skipTest(
+                f"antivirus deleted or locked inert fixtures before argus could read them: {self.c['blocked']}"
+            )
+        self.assertEqual(self.c["blocked"], [])
 
     def test_attacks_rank_above_the_churn(self):
         # Every planted attack sits in the top N of the output, where N is the number of attacks plus
@@ -40,7 +47,7 @@ class TestCorpus(unittest.TestCase):
         self.assertEqual(self.c["benign_high_paths"], ["srv/www/site0/.htaccess"])
 
     def test_attack_list_matches_platform(self):
-        expected = len(ATTACKS) - (os.name == "nt") * sum(a.posix_only for a in ATTACKS)
+        expected = len(ATTACKS) - (os.name == "nt") * sum(a.posix_only for a in ATTACKS) - len(self.c["blocked"])
         self.assertEqual(self.c["attacks"], expected)
 
 

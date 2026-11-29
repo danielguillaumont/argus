@@ -47,6 +47,11 @@ lists every change. "Rank" is the attack's position in argus's output, which is 
 severe first. The worst rank is the number of findings an analyst reads before seeing the
 last attack.
 
+On a Windows machine with Defender running, some inert fixtures (the `eval(base64_decode(...))`
+plugin backdoor in particular) get deleted or locked as soon as they're written. argus lists
+them as unreadable, and the corpus reports them as `blocked` instead of counting them as misses.
+The published numbers come from Linux, where nothing is blocked, and a test asserts that.
+
 The corpus runs with `--no-provenance`, so it measures triage alone, with no package manager
 to lean on.
 

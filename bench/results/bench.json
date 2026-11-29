@@ -8,6 +8,7 @@
   "corpus": {
     "attacks": 16,
     "attacks_in_corpus": 16,
+    "blocked": [],
     "detected": 16,
     "techniques_matched": 16,
     "worst_rank": 17,
@@ -25,7 +26,8 @@
         "detected": true,
         "technique": "T1505.003",
         "technique_matched": true,
-        "rank": 3
+        "rank": 3,
+        "blocked": false
       },
       {
         "attack": "obfuscated plugin backdoor",
@@ -34,7 +36,8 @@
         "detected": true,
         "technique": "T1505.003",
         "technique_matched": true,
-        "rank": 4
+        "rank": 4,
+        "blocked": false
       },
       {
         "attack": "timestomped wp-config backdoor",
@@ -43,7 +46,8 @@
         "detected": true,
         "technique": "T1070.006",
         "technique_matched": true,
-        "rank": 2
+        "rank": 2,
+        "blocked": false
       },
       {
         "attack": "attacker SSH key",
@@ -52,7 +56,8 @@
         "detected": true,
         "technique": "T1098.004",
         "technique_matched": true,
-        "rank": 11
+        "rank": 11,
+        "blocked": false
       },
       {
         "attack": "cron persistence",
@@ -61,7 +66,8 @@
         "detected": true,
         "technique": "T1053.003",
         "technique_matched": true,
-        "rank": 7
+        "rank": 7,
+        "blocked": false
       },
       {
         "attack": "systemd service persistence",
@@ -70,7 +76,8 @@
         "detected": true,
         "technique": "T1543.002",
         "technique_matched": true,
-        "rank": 9
+        "rank": 9,
+        "blocked": false
       },
       {
         "attack": "sudoers drop-in",
@@ -79,7 +86,8 @@
         "detected": true,
         "technique": "T1548.003",
         "technique_matched": true,
-        "rank": 8
+        "rank": 8,
+        "blocked": false
       },
       {
         "attack": "ld.so.preload hijack",
@@ -88,7 +96,8 @@
         "detected": true,
         "technique": "T1574.006",
         "technique_matched": true,
-        "rank": 1
+        "rank": 1,
+        "blocked": false
       },
       {
         "attack": "reverse shell script",
@@ -97,7 +106,8 @@
         "detected": true,
         "technique": "T1059.004",
         "technique_matched": true,
-        "rank": 6
+        "rank": 6,
+        "blocked": false
       },
       {
         "attack": "web shell behind a double extension",
@@ -106,7 +116,8 @@
         "detected": true,
         "technique": "T1036.007",
         "technique_matched": true,
-        "rank": 13
+        "rank": 13,
+        "blocked": false
       },
       {
         "attack": "backdated implant",
@@ -115,7 +126,8 @@
         "detected": true,
         "technique": "T1070.006",
         "technique_matched": true,
-        "rank": 14
+        "rank": 14,
+        "blocked": false
       },
       {
         "attack": "access log scrubbed",
@@ -124,7 +136,8 @@
         "detected": true,
         "technique": "T1070.002",
         "technique_matched": true,
-        "rank": 16
+        "rank": 16,
+        "blocked": false
       },
       {
         "attack": "shell history wiped",
@@ -133,7 +146,8 @@
         "detected": true,
         "technique": "T1070.003",
         "technique_matched": true,
-        "rank": 10
+        "rank": 10,
+        "blocked": false
       },
       {
         "attack": "coin miner config",
@@ -142,7 +156,8 @@
         "detected": true,
         "technique": "T1496",
         "technique_matched": true,
-        "rank": 17
+        "rank": 17,
+        "blocked": false
       },
       {
         "attack": "python startup hook",
@@ -151,7 +166,8 @@
         "detected": true,
         "technique": "T1546",
         "technique_matched": true,
-        "rank": 15
+        "rank": 15,
+        "blocked": false
       },
       {
         "attack": "new setuid binary",
@@ -160,7 +176,8 @@
         "detected": true,
         "technique": "T1548.001",
         "technique_matched": true,
-        "rank": 5
+        "rank": 5,
+        "blocked": false
       }
     ]
   },
