@@ -14,10 +14,10 @@ from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, journal, peacock, sarif
+from . import __version__, attack, journal, peacock, sarif
 from .core import DEFAULT_EYES, DEFAULT_IGNORES, Changes, diff, glance, load_ignore_file, snapshot
 from .seal import ArgusError, SealBroken, load_baseline, load_key, save_baseline
-from .triage import SEVERITIES, Finding, at_least, triage, worst
+from .triage import SEVERITIES, Finding, at_least, rule_techniques, triage, worst
 
 EXIT_CLEAN = 0
 EXIT_DRIFT = 1
@@ -81,6 +81,8 @@ def _print_findings(findings: Sequence[Finding], s: _Style, prefix: str = "  ") 
         for reason in f.reasons:
             if reason not in _GENERIC:
                 _out(f"{pad}{s('2', reason)}")
+        if f.techniques:
+            _out(f"{pad}{s('35', 'ATT&CK ' + ', '.join(f.techniques))}")
 
 
 def _print_errors(errors: Sequence[tuple[str, str]], s: _Style) -> None:
@@ -272,6 +274,31 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return EXIT_CLEAN
 
 
+def cmd_attack_layer(args: argparse.Namespace) -> int:
+    """Write an ATT&CK Navigator layer: what argus can detect, or what a scan found."""
+    if args.findings:
+        try:
+            doc = json.loads(Path(args.findings).read_text(encoding="utf-8"))
+            findings = doc["findings"]
+        except (OSError, ValueError, KeyError, TypeError):
+            raise ArgusError(f"{args.findings}: expected the JSON written by `argus scan --json`") from None
+        counts: dict[str, int] = {}
+        for f in findings:
+            for t in f.get("techniques", []):
+                if t in attack.TECHNIQUES:
+                    counts[t] = counts.get(t, 0) + 1
+        layer = attack.layer(counts, "argus scan findings", f"Techniques evidenced by {doc.get('root', 'a scan')}")
+    else:
+        layer = attack.coverage_layer(rule_techniques())
+    text = json.dumps(layer, indent=2)
+    if args.output:
+        Path(args.output).write_text(text + "\n", encoding="utf-8")
+        _err(f"argus: wrote {len({t['techniqueID'] for t in layer['techniques']})} techniques to {args.output}")
+    else:
+        _out(text)
+    return EXIT_CLEAN
+
+
 def cmd_log(args: argparse.Namespace) -> int:
     s = _Style(sys.stdout)
     root = _root(args.path)
@@ -431,6 +458,11 @@ def build_parser() -> argparse.ArgumentParser:
     common(sp, ignore=False)
     sp.add_argument("-n", "--limit", type=int, default=0, help="only the last N entries")
     sp.set_defaults(func=cmd_log)
+
+    sp = sub.add_parser("attack-layer", help="write a MITRE ATT&CK Navigator layer")
+    sp.add_argument("--findings", metavar="SCAN.json", help="layer of what this scan found (`argus scan --json`)")
+    sp.add_argument("-o", "--output", metavar="FILE", help="write here instead of stdout")
+    sp.set_defaults(func=cmd_attack_layer)
 
     return p
 

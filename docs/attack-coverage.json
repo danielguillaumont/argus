@@ -1,0 +1,392 @@
+{
+  "name": "argus detection coverage",
+  "versions": {
+    "attack": "16",
+    "navigator": "5.1.0",
+    "layer": "4.5"
+  },
+  "domain": "enterprise-attack",
+  "description": "Techniques argus can evidence from file changes. Score = number of argus rules that map to it.",
+  "techniques": [
+    {
+      "techniqueID": "T1027.010",
+      "tactic": "defense-evasion",
+      "score": 1,
+      "comment": "Obfuscated Files or Information: Command Obfuscation",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1036.007",
+      "tactic": "defense-evasion",
+      "score": 2,
+      "comment": "Masquerading: Double File Extension",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1036.008",
+      "tactic": "defense-evasion",
+      "score": 1,
+      "comment": "Masquerading: Masquerade File Type",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1037.004",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Boot or Logon Initialization Scripts: RC Scripts",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1037.004",
+      "tactic": "privilege-escalation",
+      "score": 1,
+      "comment": "Boot or Logon Initialization Scripts: RC Scripts",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1053.003",
+      "tactic": "execution",
+      "score": 1,
+      "comment": "Scheduled Task/Job: Cron",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1053.003",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Scheduled Task/Job: Cron",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1053.003",
+      "tactic": "privilege-escalation",
+      "score": 1,
+      "comment": "Scheduled Task/Job: Cron",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1053.006",
+      "tactic": "execution",
+      "score": 1,
+      "comment": "Scheduled Task/Job: Systemd Timers",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1053.006",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Scheduled Task/Job: Systemd Timers",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1053.006",
+      "tactic": "privilege-escalation",
+      "score": 1,
+      "comment": "Scheduled Task/Job: Systemd Timers",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1059.001",
+      "tactic": "execution",
+      "score": 2,
+      "comment": "Command and Scripting Interpreter: PowerShell",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1059.004",
+      "tactic": "execution",
+      "score": 3,
+      "comment": "Command and Scripting Interpreter: Unix Shell",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1059.006",
+      "tactic": "execution",
+      "score": 1,
+      "comment": "Command and Scripting Interpreter: Python",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1070.002",
+      "tactic": "defense-evasion",
+      "score": 1,
+      "comment": "Indicator Removal: Clear Linux or Mac System Logs",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1070.003",
+      "tactic": "defense-evasion",
+      "score": 1,
+      "comment": "Indicator Removal: Clear Command History",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1070.006",
+      "tactic": "defense-evasion",
+      "score": 2,
+      "comment": "Indicator Removal: Timestomp",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1098.004",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Account Manipulation: SSH Authorized Keys",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1098.004",
+      "tactic": "privilege-escalation",
+      "score": 1,
+      "comment": "Account Manipulation: SSH Authorized Keys",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1105",
+      "tactic": "command-and-control",
+      "score": 3,
+      "comment": "Ingress Tool Transfer",
+      "enabled": true,
+      "showSubtechniques": false
+    },
+    {
+      "techniqueID": "T1136.001",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Create Account: Local Account",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1222.002",
+      "tactic": "defense-evasion",
+      "score": 2,
+      "comment": "File and Directory Permissions Modification: Linux and Mac",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1496",
+      "tactic": "impact",
+      "score": 1,
+      "comment": "Resource Hijacking",
+      "enabled": true,
+      "showSubtechniques": false
+    },
+    {
+      "techniqueID": "T1505",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Server Software Component",
+      "enabled": true,
+      "showSubtechniques": false
+    },
+    {
+      "techniqueID": "T1505.003",
+      "tactic": "persistence",
+      "score": 3,
+      "comment": "Server Software Component: Web Shell",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1543.001",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Create or Modify System Process: Launch Agent",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1543.001",
+      "tactic": "privilege-escalation",
+      "score": 1,
+      "comment": "Create or Modify System Process: Launch Agent",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1543.002",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Create or Modify System Process: Systemd Service",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1543.002",
+      "tactic": "privilege-escalation",
+      "score": 1,
+      "comment": "Create or Modify System Process: Systemd Service",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1543.004",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Create or Modify System Process: Launch Daemon",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1543.004",
+      "tactic": "privilege-escalation",
+      "score": 1,
+      "comment": "Create or Modify System Process: Launch Daemon",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1546.004",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Event Triggered Execution: Unix Shell Configuration Modification",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1546.004",
+      "tactic": "privilege-escalation",
+      "score": 1,
+      "comment": "Event Triggered Execution: Unix Shell Configuration Modification",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1547.001",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1547.001",
+      "tactic": "privilege-escalation",
+      "score": 1,
+      "comment": "Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1548.001",
+      "tactic": "privilege-escalation",
+      "score": 2,
+      "comment": "Abuse Elevation Control Mechanism: Setuid and Setgid",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1548.001",
+      "tactic": "defense-evasion",
+      "score": 2,
+      "comment": "Abuse Elevation Control Mechanism: Setuid and Setgid",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1548.003",
+      "tactic": "privilege-escalation",
+      "score": 1,
+      "comment": "Abuse Elevation Control Mechanism: Sudo and Sudo Caching",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1548.003",
+      "tactic": "defense-evasion",
+      "score": 1,
+      "comment": "Abuse Elevation Control Mechanism: Sudo and Sudo Caching",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1556.003",
+      "tactic": "credential-access",
+      "score": 1,
+      "comment": "Modify Authentication Process: Pluggable Authentication Modules",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1556.003",
+      "tactic": "defense-evasion",
+      "score": 1,
+      "comment": "Modify Authentication Process: Pluggable Authentication Modules",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1556.003",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Modify Authentication Process: Pluggable Authentication Modules",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1564.001",
+      "tactic": "defense-evasion",
+      "score": 1,
+      "comment": "Hide Artifacts: Hidden Files and Directories",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1574.006",
+      "tactic": "persistence",
+      "score": 1,
+      "comment": "Hijack Execution Flow: Dynamic Linker Hijacking",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1574.006",
+      "tactic": "privilege-escalation",
+      "score": 1,
+      "comment": "Hijack Execution Flow: Dynamic Linker Hijacking",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1574.006",
+      "tactic": "defense-evasion",
+      "score": 1,
+      "comment": "Hijack Execution Flow: Dynamic Linker Hijacking",
+      "enabled": true,
+      "showSubtechniques": true
+    }
+  ],
+  "gradient": {
+    "colors": [
+      "#e9f5f2",
+      "#2a9d8f",
+      "#0d5c63"
+    ],
+    "minValue": 0,
+    "maxValue": 3
+  },
+  "legendItems": [],
+  "showTacticRowBackground": true,
+  "selectTechniquesAcrossTactics": true
+}

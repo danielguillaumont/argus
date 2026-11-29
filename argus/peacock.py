@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from datetime import datetime, timezone
 from html import escape
 
-from . import __version__
+from . import __version__, attack
 from .triage import SEVERITIES, Finding
 
 _EYE = """<svg viewBox="0 0 64 40" width="56" height="35" aria-hidden="true">
@@ -55,6 +55,9 @@ border:1px solid var(--s);border-radius:6px;padding:2px 6px;text-align:center;al
 .p{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
 .p i{font-style:normal;color:var(--muted);margin-right:6px}
 .r{color:var(--muted);font-size:13px;margin:4px 0 0;padding-left:18px}
+.ts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.t{font:11px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:0 6px;text-decoration:none}
+.t:hover{border-color:var(--ink)}
 .empty{padding:16px;color:var(--muted)}
 footer{color:var(--muted);font-size:12px;margin-top:40px}
 """
@@ -69,9 +72,15 @@ document.querySelectorAll('.filters button').forEach(b=>b.addEventListener('clic
 def _row(f: Finding) -> str:
     path = escape(f.path) if not f.old_path else f"{escape(f.old_path)} <i>&rarr;</i>{escape(f.path)}"
     reasons = "".join(f"<li>{escape(r)}</li>" for r in f.reasons)
+    chips = "".join(
+        f'<a class="t" href="{escape(attack.url(t))}" title="{escape(attack.name(t))}" rel="noopener">{escape(t)}</a>'
+        for t in f.techniques
+        if t in attack.TECHNIQUES
+    )
     return (
         f'<div class="f" data-rank="{f.rank}"><span class="sev" style="--s:var(--{f.severity})">{f.severity}</span>'
-        f'<div><div class="p"><i>{_KIND.get(f.kind, "?")}</i>{path}</div><ul class="r">{reasons}</ul></div></div>'
+        f'<div><div class="p"><i>{_KIND.get(f.kind, "?")}</i>{path}</div><ul class="r">{reasons}</ul>'
+        f"{f'<div class=ts>{chips}</div>' if chips else ''}</div></div>"
     )
 
 

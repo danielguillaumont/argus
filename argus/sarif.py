@@ -45,7 +45,11 @@ def render(findings: Sequence[Finding]) -> dict:
                 "level": _LEVEL[f.severity],
                 "message": {"text": f"{f.kind}{moved}: " + "; ".join(f.reasons)},
                 "locations": [{"physicalLocation": {"artifactLocation": {"uri": f.path, "uriBaseId": "%SRCROOT%"}}}],
-                "properties": {"severity": f.severity},
+                "properties": {
+                    "severity": f.severity,
+                    "techniques": f.techniques,
+                    "tags": [f"attack.{t.lower()}" for t in f.techniques],
+                },
             }
         )
 
