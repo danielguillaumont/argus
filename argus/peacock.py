@@ -96,9 +96,10 @@ def render(
     watched: int,
     baseline_created: str,
     errors: list[tuple[str, str]] | None = None,
+    generated: str | None = None,
 ) -> str:
     errors = errors or []
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    now = generated or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     counts = Counter(f.severity for f in findings)
     top = findings[0].severity if findings else None
 
