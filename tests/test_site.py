@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import struct
 import sys
 import unittest
 from pathlib import Path
@@ -25,6 +26,18 @@ class TestSite(unittest.TestCase):
             self.assertIn(path, report)
         self.assertIn("/srv/www", report)
         self.assertNotIn("argus-site-", report)  # no temp paths leak into the published page
+
+    def test_share_card_is_a_full_size_png(self):
+        page = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+        url = "https://danielguillaumont.github.io/argus/social-card.png"
+        self.assertIn(f'<meta property="og:image" content="{url}">', page)
+        self.assertIn(f'<meta name="twitter:image" content="{url}">', page)
+        self.assertIn('<meta name="twitter:card" content="summary_large_image">', page)
+        png = (ROOT / "docs" / "social-card.png").read_bytes()
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+        width, height = struct.unpack(">II", png[16:24])  # IHDR comes first
+        self.assertEqual((width, height), (1200, 630))
+        self.assertLess(len(png), 1_000_000)  # LinkedIn and X drop larger previews; keep it light
 
     def test_coverage_lists_every_rule_technique(self):
         page = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
