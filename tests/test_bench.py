@@ -65,16 +65,31 @@ class TestPublishedNumbers(unittest.TestCase):
         block = text[text.index(run.START) : text.index(run.END) + len(run.END)]
         self.assertEqual(block, run.render(self.saved), "run: python bench/run.py --write-readme")
 
+    def lookup(self, path):
+        value = self.saved
+        for part in path.split("."):
+            value = value[int(part)] if isinstance(value, list) else value[part]
+        return value
+
     def test_site_numbers_match_the_results(self):
-        """docs/index.html marks every number it quotes with data-bench="path.into.results"."""
-        page = (run.ROOT / "docs" / "index.html").read_text(encoding="utf-8")
-        quoted = re.findall(r'data-bench="([\w.]+)">([^<]*)<', page)
-        self.assertGreater(len(quoted), 15)
-        for path, shown in quoted:
-            value = self.saved
-            for part in path.split("."):
-                value = value[int(part)] if isinstance(value, list) else value[part]
-            self.assertEqual(shown, str(value), f"docs/index.html shows {shown} for {path}, results say {value}")
+        """The site and its share card mark every number they quote with data-bench="path.into.results"."""
+        for name, at_least in (("docs/index.html", 16), ("tools/social-card.html", 9)):
+            page = (run.ROOT / name).read_text(encoding="utf-8")
+            quoted = re.findall(r'data-bench="([\w.]+)">([^<]*)<', page)
+            self.assertGreaterEqual(len(quoted), at_least, name)
+            for path, shown in quoted:
+                value = self.lookup(path)
+                self.assertEqual(shown, str(value), f"{name} shows {shown} for {path}, results say {value}")
+
+    def test_share_card_draws_the_results(self):
+        """The card's race is static, so its bar and pin positions are checked against the ranks too."""
+        card = (run.ROOT / "tools" / "social-card.html").read_text(encoding="utf-8")
+        total = self.lookup("headtohead.aide.reported")
+        aide = card.split('class="lane them"', 1)[1].split('class="lane us"', 1)[0]
+        pins = [float(x) for x in re.findall(r'class="pin" style="left:([\d.]+)%"', aide)]
+        self.assertEqual(pins, [round(100 * r / total, 2) for r in self.lookup("headtohead.aide.ranks")])
+        fill = float(re.search(r"\.us \.fill \{ width: ([\d.]+)%", card).group(1))
+        self.assertEqual(fill, round(100 * self.lookup("headtohead.argus.shown") / total, 2))
 
     def test_saved_corpus_matches_a_fresh_run(self):
         if os.name == "nt":
