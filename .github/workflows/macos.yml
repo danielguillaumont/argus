@@ -1,0 +1,34 @@
+name: macos
+
+# The test suite and CLI smoke test on macOS. It lives apart from ci.yml because GitHub's hosted Mac
+# runners are sometimes short on capacity, and a job that never gets a machine is reported as
+# failed. Here that shows as its own check instead of turning the main ci badge red.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m unittest discover -s tests -v
+      - name: smoke test the CLI
+        env:
+          ARGUS_KEY: ci-smoke-key
+        run: |
+          pip install .
+          argus init argus
+          argus scan argus
+          argus verify argus
+          python examples/attack_demo.py
