@@ -1,0 +1,111 @@
+<!doctype html>
+<!--
+  argus social preview card (og:image), 1200x630.
+  Render to docs/social-card.png with a headless Chromium browser (Edge, Chrome), from the repo root:
+    msedge --headless=new --hide-scrollbars --force-device-scale-factor=1 --window-size=1200,630
+           --virtual-time-budget=8000 --screenshot=docs/social-card.png file:///<repo>/tools/social-card.html
+  Every number marked data-bench is checked against bench/results by tests/test_bench.py.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>argus social card</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&amp;family=Cormorant+Garamond:ital,wght@0,600;1,600&amp;family=Inter:wght@400;500&amp;family=JetBrains+Mono:wght@500;600&amp;display=block">
+<style>
+  :root { --bg: #081214; --surface-2: #142926; --line-strong: #2c514c;
+    --text: #e9efe9; --muted: #98aca7; --gold: #d9b45a; --teal: #2fb5a8; --blue: #4a86e0; --red: #ff6b5e; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body { position: relative; background: var(--bg); color: var(--text); font-family: "Inter", system-ui, sans-serif;
+    background-image: radial-gradient(900px 520px at 84% 0%, rgba(47, 181, 168, 0.20), transparent 62%),
+                      radial-gradient(700px 420px at 0% 0%, rgba(217, 180, 90, 0.10), transparent 60%); }
+  .frame { position: absolute; inset: 18px; border: 1px solid rgba(217, 180, 90, 0.28); border-radius: 22px; }
+  .card { position: absolute; inset: 0; padding: 54px 64px 0; display: grid; grid-template-columns: 590px 1fr; gap: 44px; }
+
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand img { width: 46px; height: 46px; }
+  .brand b { font: 700 30px/1 "Cinzel", serif; letter-spacing: 0.2em; color: var(--gold); }
+  .brand span { font: 500 13px/1 "JetBrains Mono", monospace; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
+    padding: 4px 0 4px 14px; border-left: 1px solid var(--line-strong); }
+  h1 { margin-top: 34px; font: 600 80px/0.98 "Cormorant Garamond", serif; letter-spacing: -0.01em; }
+  .sub { margin-top: 16px; font: italic 600 40px/1.1 "Cormorant Garamond", serif; color: var(--gold); }
+
+  .race { margin-top: 40px; }
+  .lane + .lane { margin-top: 18px; }
+  .who { font: 500 15.5px/1 "JetBrains Mono", monospace; color: var(--muted); }
+  .who strong { color: var(--text); font-weight: 600; }
+  .us .who strong { color: var(--teal); }
+  .track { position: relative; height: 12px; margin-top: 11px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); }
+  .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
+  .them .fill { width: 100%; background: var(--line-strong); }
+  .us .fill { width: 10.76%; background: var(--teal); }
+  .pin { position: absolute; top: 50%; width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; border-radius: 50%;
+    background: var(--red); box-shadow: 0 0 0 3px var(--bg), 0 0 14px rgba(255, 107, 94, 0.7); }
+  .tag { position: absolute; top: 50%; transform: translate(16px, -50%); font: 600 16px/1 "JetBrains Mono", monospace; color: var(--red); white-space: nowrap; }
+  .note { margin-top: 18px; font: 400 17px/1.3 "Inter", sans-serif; color: var(--muted); }
+  .note b { color: var(--text); font-weight: 500; }
+
+  .right { padding-top: 4px; }
+  .watch { border: 1px solid var(--line-strong); border-radius: 18px; background: rgba(16, 33, 31, 0.82); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45); }
+  .eyes { display: block; width: 100%; height: auto; padding: 18px 18px 8px; }
+  .eyes use { --lid-fill: var(--surface-2); --lid-line: var(--line-strong); --lid-w: 1.2; --iris: var(--teal); --core: var(--blue); }
+  .eyes use.changed { --iris: var(--gold); --lid-line: var(--gold); }
+  .eyes use.attack { --iris: var(--red); --core: #7a1410; --lid-line: var(--red); --lid-w: 2; }
+  .eyes .halo { fill: none; stroke: var(--red); stroke-width: 1.4; opacity: 0.55; transform-box: fill-box; transform-origin: center; transform: scale(1.45); }
+  .legend { display: flex; gap: 18px; padding: 6px 20px 16px; font: 500 13px/1 "Inter", sans-serif; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
+  .chips { display: flex; gap: 8px; margin-top: 20px; }
+  .chips span { font: 600 12.5px/1 "JetBrains Mono", monospace; letter-spacing: 0.04em;
+    padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: 999px; background: rgba(20, 41, 38, 0.7); }
+  .url { position: absolute; left: 64px; right: 64px; bottom: 48px; display: flex; justify-content: space-between; font: 500 16px/1 "JetBrains Mono", monospace; color: var(--gold); }
+  .url span { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="frame"></div>
+<div class="card">
+  <div class="left">
+    <div class="brand"><img src="../docs/favicon.svg" alt=""><b>ARGUS</b><span>File integrity monitor</span></div>
+    <h1>A hundred eyes<br>on every file.</h1>
+    <p class="sub">It knows which change is the attack.</p>
+    <div class="race">
+      <div class="lane them">
+        <div class="who"><strong>AIDE <span data-bench="headtohead.aide.version">0.18.6</span></strong> &middot; <span data-bench="headtohead.aide.reported">288</span> changes, unranked</div>
+        <div class="track"><div class="fill"></div>
+          <span class="pin" style="left:76.74%"></span><span class="pin" style="left:90.28%"></span><span class="pin" style="left:17.36%"></span>
+        </div>
+      </div>
+      <div class="lane us">
+        <div class="who"><strong>argus</strong> &middot; <span data-bench="headtohead.argus.shown">31</span> findings, ranked by threat</div>
+        <div class="track"><div class="fill"></div>
+          <span class="pin" style="left:1.2%"></span><span class="pin" style="left:1.2%"></span><span class="pin" style="left:1.39%"></span>
+          <span class="tag" style="left:10.76%">#<span data-bench="headtohead.argus.ranks.1">1</span>, #<span data-bench="headtohead.argus.ranks.0">2</span>, #<span data-bench="headtohead.argus.ranks.2">4</span></span>
+        </div>
+      </div>
+      <p class="note">Three real attacks. AIDE buries them at <b>#<span data-bench="headtohead.aide.ranks.0">221</span>, #<span data-bench="headtohead.aide.ranks.1">260</span> and #<span data-bench="headtohead.aide.ranks.2">50</span></b>.</p>
+    </div>
+  </div>
+  <div class="right">
+    <div class="watch">
+      <svg class="eyes" viewBox="0 0 458 296">
+      <defs><symbol id="eye" viewBox="-20 -12 40 24" overflow="visible"><path d="M-19 0Q0-13 19 0Q0 13-19 0Z" style="fill:var(--lid-fill);stroke:var(--lid-line);stroke-width:var(--lid-w)"/><ellipse rx="7.6" ry="7" style="fill:var(--iris)"/><circle r="4.4" style="fill:var(--core)"/><circle r="2.3" fill="#050a0b"/><circle cx="2" cy="-2.4" r="1.1" fill="#f4ead2"/></symbol></defs>
+      <use href="#eye" x="2.0" y="2.0" width="40" height="24"/><use href="#eye" x="47.6" y="2.0" width="40" height="24"/><use href="#eye" x="93.2" y="2.0" width="40" height="24"/><use href="#eye" x="138.8" y="2.0" width="40" height="24" class="changed"/><use href="#eye" x="184.4" y="2.0" width="40" height="24"/><use href="#eye" x="230.0" y="2.0" width="40" height="24"/><use href="#eye" x="275.6" y="2.0" width="40" height="24"/><use href="#eye" x="321.2" y="2.0" width="40" height="24"/><use href="#eye" x="366.8" y="2.0" width="40" height="24"/><use href="#eye" x="412.4" y="2.0" width="40" height="24"/>
+      <use href="#eye" x="2.0" y="31.4" width="40" height="24"/><use href="#eye" x="47.6" y="31.4" width="40" height="24"/><use href="#eye" x="93.2" y="31.4" width="40" height="24"/><use href="#eye" x="138.8" y="31.4" width="40" height="24"/><use href="#eye" x="184.4" y="31.4" width="40" height="24"/><use href="#eye" x="230.0" y="31.4" width="40" height="24"/><use href="#eye" x="275.6" y="31.4" width="40" height="24" class="attack"/><use href="#eye" x="321.2" y="31.4" width="40" height="24"/><use href="#eye" x="366.8" y="31.4" width="40" height="24"/><use href="#eye" x="412.4" y="31.4" width="40" height="24"/>
+      <use href="#eye" x="2.0" y="60.8" width="40" height="24"/><use href="#eye" x="47.6" y="60.8" width="40" height="24"/><use href="#eye" x="93.2" y="60.8" width="40" height="24"/><use href="#eye" x="138.8" y="60.8" width="40" height="24"/><use href="#eye" x="184.4" y="60.8" width="40" height="24"/><use href="#eye" x="230.0" y="60.8" width="40" height="24"/><use href="#eye" x="275.6" y="60.8" width="40" height="24"/><use href="#eye" x="321.2" y="60.8" width="40" height="24"/><use href="#eye" x="366.8" y="60.8" width="40" height="24"/><use href="#eye" x="412.4" y="60.8" width="40" height="24" class="changed"/>
+      <use href="#eye" x="2.0" y="90.2" width="40" height="24"/><use href="#eye" x="47.6" y="90.2" width="40" height="24"/><use href="#eye" x="93.2" y="90.2" width="40" height="24"/><use href="#eye" x="138.8" y="90.2" width="40" height="24"/><use href="#eye" x="184.4" y="90.2" width="40" height="24"/><use href="#eye" x="230.0" y="90.2" width="40" height="24" class="changed"/><use href="#eye" x="275.6" y="90.2" width="40" height="24"/><use href="#eye" x="321.2" y="90.2" width="40" height="24"/><use href="#eye" x="366.8" y="90.2" width="40" height="24"/><use href="#eye" x="412.4" y="90.2" width="40" height="24"/>
+      <use href="#eye" x="2.0" y="119.6" width="40" height="24"/><use href="#eye" x="47.6" y="119.6" width="40" height="24"/><use href="#eye" x="93.2" y="119.6" width="40" height="24" class="attack"/><use href="#eye" x="138.8" y="119.6" width="40" height="24"/><use href="#eye" x="184.4" y="119.6" width="40" height="24"/><use href="#eye" x="230.0" y="119.6" width="40" height="24"/><use href="#eye" x="275.6" y="119.6" width="40" height="24"/><use href="#eye" x="321.2" y="119.6" width="40" height="24"/><use href="#eye" x="366.8" y="119.6" width="40" height="24"/><use href="#eye" x="412.4" y="119.6" width="40" height="24"/>
+      <use href="#eye" x="2.0" y="149.0" width="40" height="24" class="changed"/><use href="#eye" x="47.6" y="149.0" width="40" height="24"/><use href="#eye" x="93.2" y="149.0" width="40" height="24"/><use href="#eye" x="138.8" y="149.0" width="40" height="24"/><use href="#eye" x="184.4" y="149.0" width="40" height="24"/><use href="#eye" x="230.0" y="149.0" width="40" height="24"/><use href="#eye" x="275.6" y="149.0" width="40" height="24"/><use href="#eye" x="321.2" y="149.0" width="40" height="24"/><use href="#eye" x="366.8" y="149.0" width="40" height="24"/><use href="#eye" x="412.4" y="149.0" width="40" height="24"/>
+      <use href="#eye" x="2.0" y="178.4" width="40" height="24"/><use href="#eye" x="47.6" y="178.4" width="40" height="24"/><use href="#eye" x="93.2" y="178.4" width="40" height="24"/><use href="#eye" x="138.8" y="178.4" width="40" height="24"/><use href="#eye" x="184.4" y="178.4" width="40" height="24"/><use href="#eye" x="230.0" y="178.4" width="40" height="24"/><use href="#eye" x="275.6" y="178.4" width="40" height="24" class="changed"/><use href="#eye" x="321.2" y="178.4" width="40" height="24"/><use href="#eye" x="366.8" y="178.4" width="40" height="24"/><use href="#eye" x="412.4" y="178.4" width="40" height="24"/>
+      <use href="#eye" x="2.0" y="207.8" width="40" height="24"/><use href="#eye" x="47.6" y="207.8" width="40" height="24"/><use href="#eye" x="93.2" y="207.8" width="40" height="24"/><use href="#eye" x="138.8" y="207.8" width="40" height="24"/><use href="#eye" x="184.4" y="207.8" width="40" height="24"/><use href="#eye" x="230.0" y="207.8" width="40" height="24"/><use href="#eye" x="275.6" y="207.8" width="40" height="24"/><use href="#eye" x="321.2" y="207.8" width="40" height="24"/><use href="#eye" x="366.8" y="207.8" width="40" height="24" class="attack"/><use href="#eye" x="412.4" y="207.8" width="40" height="24"/>
+      <use href="#eye" x="2.0" y="237.2" width="40" height="24"/><use href="#eye" x="47.6" y="237.2" width="40" height="24"/><use href="#eye" x="93.2" y="237.2" width="40" height="24"/><use href="#eye" x="138.8" y="237.2" width="40" height="24"/><use href="#eye" x="184.4" y="237.2" width="40" height="24"/><use href="#eye" x="230.0" y="237.2" width="40" height="24"/><use href="#eye" x="275.6" y="237.2" width="40" height="24"/><use href="#eye" x="321.2" y="237.2" width="40" height="24"/><use href="#eye" x="366.8" y="237.2" width="40" height="24"/><use href="#eye" x="412.4" y="237.2" width="40" height="24"/>
+      <use href="#eye" x="2.0" y="266.6" width="40" height="24"/><use href="#eye" x="47.6" y="266.6" width="40" height="24"/><use href="#eye" x="93.2" y="266.6" width="40" height="24"/><use href="#eye" x="138.8" y="266.6" width="40" height="24"/><use href="#eye" x="184.4" y="266.6" width="40" height="24"/><use href="#eye" x="230.0" y="266.6" width="40" height="24"/><use href="#eye" x="275.6" y="266.6" width="40" height="24"/><use href="#eye" x="321.2" y="266.6" width="40" height="24"/><use href="#eye" x="366.8" y="266.6" width="40" height="24"/><use href="#eye" x="412.4" y="266.6" width="40" height="24"/>
+      <circle class="halo" cx="295.6" cy="43.4" r="13"/><circle class="halo" cx="113.2" cy="131.6" r="13"/><circle class="halo" cx="386.8" cy="219.8" r="13"/>
+      </svg>
+      <div class="legend"><span><i style="background:var(--teal)"></i>unchanged</span><span><i style="background:var(--gold)"></i>changed, explained</span><span><i style="background:var(--red)"></i>attack</span></div>
+    </div>
+    <div class="chips"><span>Zero dependencies</span><span>MITRE ATT&amp;CK</span><span>SIEM-ready</span></div>
+  </div>
+</div>
+<div class="url">danielguillaumont.github.io/argus<span>open source · MIT · Python, stdlib only</span></div>
+</body>
+</html>
