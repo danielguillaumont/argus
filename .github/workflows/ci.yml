@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 4 * * *"  # nightly: the AIDE head-to-head, even when nothing merged
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -83,11 +86,14 @@ jobs:
       - name: provenance against the real rpm database
         run: python3 tests/system/rpm_e2e.py
 
-  # The published numbers, rerun on every push. Fails if argus misses a planted attack.
+  # The published numbers. Fails if argus misses a planted attack. The corpus runs on every PR (about a
+  # minute); the AIDE head-to-head hashes the whole runner twice (20-40 minutes), so it runs on main,
+  # nightly and on demand instead of holding up PRs. See docs/adr/0003-headtohead-off-prs.md.
   bench:
     runs-on: ubuntu-latest
-    # A normal run takes 20-30 minutes. If AIDE hangs, fail fast instead of blocking the PR for hours.
-    timeout-minutes: 60
+    timeout-minutes: 60  # if AIDE hangs, fail fast instead of blocking for hours
+    env:
+      HEADTOHEAD: ${{ github.event_name != 'pull_request' }}
     container: ubuntu:24.04
     steps:
       - uses: actions/checkout@v4
@@ -95,16 +101,21 @@ jobs:
       - name: corpus, throughput, inotify time-to-alert, real WordPress
         run: python3 bench/run.py --wordpress https://wordpress.org/latest.tar.gz --json bench-ci.json
       - name: head-to-head with AIDE (stock Ubuntu config)
+        if: env.HEADTOHEAD == 'true'
         run: python3 bench/headtohead.py --out headtohead-ci.json
       - name: no missed attacks
         run: |
           python3 - <<'PY'
-          import json
+          import json, os
           c = json.load(open("bench-ci.json"))["corpus"]
-          h = json.load(open("headtohead-ci.json"))["argus"]
           assert c["detected"] == c["attacks"], c["rows"]
-          assert h["attacks_found"] == 3, h
-          print(f"corpus {c['detected']}/{c['attacks']}, head-to-head {h['attacks_found']}/3")
+          print(f"corpus {c['detected']}/{c['attacks']}")
+          if os.environ["HEADTOHEAD"] == "true":
+              h = json.load(open("headtohead-ci.json"))["argus"]
+              assert h["attacks_found"] == 3, h
+              print(f"head-to-head {h['attacks_found']}/3")
+          else:
+              print("head-to-head skipped on PRs; it runs on main, nightly and on demand")
           PY
       - uses: actions/upload-artifact@v4
         with:
