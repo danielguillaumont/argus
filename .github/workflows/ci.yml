@@ -86,6 +86,8 @@ jobs:
   # The published numbers, rerun on every push. Fails if argus misses a planted attack.
   bench:
     runs-on: ubuntu-latest
+    # A normal run takes 20-30 minutes. If AIDE hangs, fail fast instead of blocking the PR for hours.
+    timeout-minutes: 60
     container: ubuntu:24.04
     steps:
       - uses: actions/checkout@v4
