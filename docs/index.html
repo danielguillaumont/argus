@@ -3,146 +3,362 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>argus: the file integrity monitor that tells you which changes are an attack</title>
-<meta name="description" content="A hundred-eyed file integrity monitor: sealed baselines, threat triage with MITRE ATT&CK, package-manager provenance, and a history the attacker can't erase. Zero dependencies.">
-<style>
-  :root {
-    --bg: #0f1513; --panel: #151d1a; --line: #24302b; --text: #d6deda; --muted: #8a9893;
-    --accent: #6fd0ea; --crit: #ff7b72; --ok: #5fd39a; --warn: #f2c36b; --violet: #c9a7ff;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  }
-  @media (prefers-color-scheme: light) {
-    :root { --bg: #f7f8f6; --panel: #ffffff; --line: #dfe4e1; --text: #1b2421; --muted: #5d6b66;
-            --accent: #0b7894; --crit: #b3261e; --ok: #1d7a4c; --warn: #8a5a00; --violet: #6b3fb8; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 980px; margin: 0 auto; padding: 0 16px 80px; }
-  header { padding: 72px 0 32px; }
-  .eyebrow { font: 600 13px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
-  h1 { font-size: clamp(32px, 6vw, 54px); line-height: 1.08; margin: 14px 0 18px; letter-spacing: -.02em; }
-  h1 em { font-style: normal; color: var(--crit); }
-  h2 { font-size: 28px; margin: 64px 0 12px; letter-spacing: -.01em; }
-  p.lede { font-size: 20px; color: var(--muted); max-width: 720px; margin: 0; }
-  pre, code { font-family: var(--mono); font-size: 14px; }
-  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; overflow-x: auto; }
-  code { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
-  pre code { border: 0; padding: 0; background: none; }
-  pre.install { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
-  .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; border: 1px solid var(--line);
-         color: var(--text); text-decoration: none; font-weight: 600; }
-  .btn.primary { background: var(--accent); color: #06232b; border-color: var(--accent); }
-  figure { margin: 32px 0 0; }
-  figure img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); display: block; }
-  figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 20px; }
-  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
-  .stat b { display: block; font: 700 30px/1.1 var(--mono); color: var(--accent); }
-  .stat span { color: var(--muted); font-size: 14px; }
-  .layers { display: grid; gap: 10px; margin-top: 16px; }
-  .layer { display: grid; grid-template-columns: 220px 1fr; gap: 16px; background: var(--panel);
-           border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 14px 18px; }
-  .layer h3 { margin: 0; font-size: 16px; }
-  .layer p { margin: 0; color: var(--muted); font-size: 15px; }
-  @media (max-width: 640px) { .layer { grid-template-columns: 1fr; gap: 4px; } }
-  .table { overflow-x: auto; margin-top: 16px; }
-  table { border-collapse: collapse; width: 100%; font-size: 15px; }
-  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; }
-  td.win { color: var(--ok); font-weight: 600; }
-  .rank { font-family: var(--mono); }
-  .bad { color: var(--crit); }
-  .coverage { display: grid; gap: 10px; margin-top: 12px; }
-  .tactic { display: grid; grid-template-columns: 190px 1fr; gap: 12px; align-items: start; }
-  .tactic h3 { margin: 4px 0 0; font-size: 14px; color: var(--muted); text-transform: capitalize; font-weight: 600; }
-  @media (max-width: 640px) { .tactic { grid-template-columns: 1fr; gap: 4px; } }
-  .chip { display: inline-block; margin: 0 6px 6px 0; padding: 3px 9px; border-radius: 999px; font: 600 13px/1.5 var(--mono);
-          color: var(--violet); border: 1px solid var(--line); background: var(--panel); text-decoration: none; }
-  .chip:hover { border-color: var(--violet); }
-  footer { margin-top: 72px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 20px; }
-  a { color: var(--accent); }
-</style>
+<title>argus · A hundred eyes on every file</title>
+<meta name="description" content="argus is an open-source file integrity monitor that ranks every change by how much it looks like an attack, checks it against the package manager, and keeps a sealed record the intruder can't rewrite. Zero dependencies.">
+<meta property="og:title" content="argus · A hundred eyes on every file">
+<meta property="og:description" content="The file integrity monitor that tells you which changes are an attack. Benchmarked against AIDE, mapped to MITRE ATT&amp;CK, SIEM-ready.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#081214">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&amp;family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="site.css">
+<script>
+  document.documentElement.classList.add("js");
+  try { var t = localStorage.getItem("argus-theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+</script>
+<script src="site.js" defer></script>
 </head>
 <body>
-<main>
-<header>
-  <div class="eyebrow">argus · file integrity monitoring</div>
-  <h1>Every FIM tells you files changed.<br>argus tells you <em>which ones are an attack</em>.</h1>
-  <p class="lede">It seals a baseline you can trust, triages every change by how bad it looks, asks
-  the package manager whether it expected it, and keeps a history the intruder can't erase.
-  Pure Python, zero dependencies, Linux, macOS and Windows.</p>
-  <div class="cta">
-    <a class="btn primary" href="https://github.com/danielguillaumont/argus">GitHub</a>
-    <a class="btn" href="https://github.com/danielguillaumont/argus#measured-not-claimed">Benchmarks</a>
-    <a class="btn" href="siem.html">SIEM &amp; audit</a>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#" aria-label="argus home"><img src="favicon.svg" alt=""><span>ARGUS</span></a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#proof">Proof</a>
+      <a href="#demo">Demo</a>
+      <a href="#coverage">ATT&amp;CK</a>
+    </nav>
+    <div class="top-actions">
+      <a class="gh" href="https://github.com/danielguillaumont/argus"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+      <button class="icon-btn theme" type="button" aria-label="Switch light or dark theme">
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+    </div>
   </div>
 </header>
 
-<pre class="install"><code>pip install git+https://github.com/danielguillaumont/argus
-argus demo    # a staged break-in, caught in ~10 seconds</code></pre>
-
-<figure>
-  <img src="demo.svg" alt="argus demo output: six planted attacks ranked critical and high above two harmless edits, a forged baseline refused, and the journal still showing the scan that caught the intruder">
-  <figcaption>Real output of <code>argus demo</code>. Every "attack" is inert text in a throwaway directory.</figcaption>
-</figure>
-
-<h2>Measured, not claimed</h2>
-<p>Same Ubuntu filesystem, <code>apt-get install nginx</code>, then a web shell, a timestomped
-<code>/usr/bin/yes</code> and an attacker SSH key hidden in the churn.</p>
-<div class="table"><table>
-  <tr><th></th><th>AIDE <span data-bench="headtohead.aide.version">0.18.6</span> (stock config)</th><th>argus</th></tr>
-  <tr><td>entries to read</td><td><span data-bench="headtohead.aide.reported">288</span></td>
-      <td class="win"><span data-bench="headtohead.argus.shown">31</span> (<span data-bench="headtohead.argus.explained">166</span> explained by dpkg and folded away)</td></tr>
-  <tr><td>where the three attacks appear</td>
-      <td class="rank bad">#<span data-bench="headtohead.aide.ranks.0">221</span>, #<span data-bench="headtohead.aide.ranks.1">260</span>, #<span data-bench="headtohead.aide.ranks.2">50</span></td>
-      <td class="rank win">#<span data-bench="headtohead.argus.ranks.0">2</span>, #<span data-bench="headtohead.argus.ranks.1">1</span>, #<span data-bench="headtohead.argus.ranks.2">4</span></td></tr>
-  <tr><td>findings at <code>high</code> or worse</td><td>no severities</td>
-      <td class="win"><span data-bench="headtohead.argus.high_or_worse">4</span></td></tr>
-  <tr><td>check time</td><td><span data-bench="headtohead.aide.check_s">215.4</span> s</td>
-      <td class="win"><span data-bench="headtohead.argus.scan_s">18.4</span> s</td></tr>
-</table></div>
-<div class="stats">
-  <div class="stat"><b><span data-bench="corpus.detected">16</span>/<span data-bench="corpus.attacks">16</span></b><span>planted attacks rated high or worse, each with its ATT&amp;CK technique</span></div>
-  <div class="stat"><b><span data-bench="wordpress.signature_hits">0</span></b><span>content-signature hits across <span data-bench="wordpress.files">3785</span> real WordPress files</span></div>
-  <div class="stat"><b><span data-bench="detect.median_s">0.142</span> s</b><span>median time from a dropped web shell to an alert (inotify)</span></div>
-  <div class="stat"><b><span data-bench="corpus.benign_high">1</span>/<span data-bench="corpus.benign_changes">163</span></b><span>benign changes flagged high (an edited <code>.htaccess</code>, on purpose)</span></div>
-</div>
-<p style="color:var(--muted);font-size:14px">Every number here is generated by <code>bench/</code>, rerun by CI on every push, and checked against this page by a test. <a href="benchmarks.html">Method and limits.</a></p>
-
-<h2>Five questions, five layers</h2>
-<div class="layers">
-  <div class="layer"><h3>Did anything change?</h3><p>SHA-256 of every file, plus size, mode, mtime, ctime and inode, against a baseline sealed with HMAC-SHA256. Fast rescans skip files whose inode state is untouched.</p></div>
-  <div class="layer"><h3>Does it look like an attack?</h3><p>Web shell and reverse-shell signatures, timestomping (content changed, mtime didn't), backdated new files (old mtime, kernel-fresh ctime), rewritten logs vs honest appends and rotation, persistence paths. Each finding carries its MITRE ATT&amp;CK technique.</p></div>
-  <div class="layer"><h3>Did someone we trust do it?</h3><p>dpkg, rpm, pip RECORD and git are asked. An upgrade drops to info. A packaged binary that no longer matches its package is critical. A package manifest rewritten without a version bump is critical too, and explains nothing.</p></div>
-  <div class="layer"><h3>Can the attacker hide it?</h3><p>SSH-signed baselines (the box holds only the public key), a hash-chained journal, a witness that catches truncation, and a heartbeat that notices when the watcher is silenced.</p></div>
-  <div class="layer"><h3>Who needs to know?</h3><p>Terminal, HTML report, SARIF for GitHub code scanning, ECS and CEF for the SIEM with six Sigma rules, and evidence packs for auditors (PCI DSS 11.5.2, NIST SI-7, SOC 2 CC7.1).</p></div>
+<div class="ticker" aria-label="At a glance">
+  <div class="wrap">
+    <span class="live"><i></i>Watching</span>
+    <span><b>v1.0.0</b> · MIT</span>
+    <span><b>0</b> dependencies</span>
+    <span class="wide">Linux · macOS · Windows</span>
+    <span class="wide">MITRE ATT&amp;CK mapped</span>
+  </div>
 </div>
 
-<h2>See a real report</h2>
-<p>The <a href="sample-report.html">HTML report for the demo break-in</a> is what <code>argus scan --report</code>
-writes: one self-contained file, severity-sorted, with the reasons and ATT&amp;CK technique on every finding.
-<code>--sarif</code> puts the same findings in GitHub code scanning, and <code>--format ecs</code> sends them to your SIEM.</p>
+<main id="main">
 
-<h2>ATT&amp;CK coverage</h2>
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <div class="eyebrow">Open-source file integrity monitor</div>
+      <h1>A hundred eyes on every file. <em>It knows which change is the attack.</em></h1>
+      <p class="lede">When someone breaks into a server, they change files: a hidden web shell, a backdoored
+      config, their own SSH key, a scrubbed log. Most integrity monitors hand you a list of every change.
+      <strong>argus ranks them, so the attack is at the top</strong>, checks each one with the package
+      manager, and keeps a sealed record the intruder can't rewrite.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/danielguillaumont/argus">View on GitHub
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a class="btn" href="#proof">See the proof</a>
+        <a class="btn" href="#demo">Watch the demo</a>
+      </div>
+      <ul class="tags" aria-label="Highlights">
+        <li>Python · zero dependencies</li>
+        <li>MITRE ATT&amp;CK</li>
+        <li>SIEM-ready</li>
+        <li>PCI DSS 11.5.2</li>
+      </ul>
+    </div>
+
+    <figure class="watch" aria-label="Illustration: one hundred files under watch, five harmless changes in gold and three attacks in red, followed by an excerpt of a real argus scan that ranks the attacks first">
+      <div class="watch-head"><span><b>/srv/www</b> · 100 files</span><span>8 changed · 3 attacks</span></div>
+      <svg class="eyes" viewBox="0 0 458 296" aria-hidden="true" focusable="false">
+        <defs><symbol id="eye" viewBox="-20 -12 40 24" overflow="visible"><path d="M-19 0Q0-13 19 0Q0 13-19 0Z" style="fill:var(--lid-fill);stroke:var(--lid-line);stroke-width:var(--lid-w)"/><ellipse rx="7.6" ry="7" style="fill:var(--iris)"/><circle r="4.4" style="fill:var(--core)"/><circle r="2.3" fill="#050a0b"/><circle cx="2" cy="-2.4" r="1.1" fill="#f4ead2"/></symbol></defs>
+        <use href="#eye" x="2.0" y="2.0" width="40" height="24"/><use href="#eye" x="47.6" y="2.0" width="40" height="24"/><use href="#eye" x="93.2" y="2.0" width="40" height="24"/><use href="#eye" x="138.8" y="2.0" width="40" height="24" class="changed"/><use href="#eye" x="184.4" y="2.0" width="40" height="24"/><use href="#eye" x="230.0" y="2.0" width="40" height="24"/><use href="#eye" x="275.6" y="2.0" width="40" height="24"/><use href="#eye" x="321.2" y="2.0" width="40" height="24"/><use href="#eye" x="366.8" y="2.0" width="40" height="24"/><use href="#eye" x="412.4" y="2.0" width="40" height="24"/>
+        <use href="#eye" x="2.0" y="31.4" width="40" height="24"/><use href="#eye" x="47.6" y="31.4" width="40" height="24"/><use href="#eye" x="93.2" y="31.4" width="40" height="24"/><use href="#eye" x="138.8" y="31.4" width="40" height="24"/><use href="#eye" x="184.4" y="31.4" width="40" height="24"/><use href="#eye" x="230.0" y="31.4" width="40" height="24"/><use href="#eye" x="275.6" y="31.4" width="40" height="24" class="attack"/><use href="#eye" x="321.2" y="31.4" width="40" height="24"/><use href="#eye" x="366.8" y="31.4" width="40" height="24"/><use href="#eye" x="412.4" y="31.4" width="40" height="24"/>
+        <use href="#eye" x="2.0" y="60.8" width="40" height="24"/><use href="#eye" x="47.6" y="60.8" width="40" height="24"/><use href="#eye" x="93.2" y="60.8" width="40" height="24"/><use href="#eye" x="138.8" y="60.8" width="40" height="24"/><use href="#eye" x="184.4" y="60.8" width="40" height="24"/><use href="#eye" x="230.0" y="60.8" width="40" height="24"/><use href="#eye" x="275.6" y="60.8" width="40" height="24"/><use href="#eye" x="321.2" y="60.8" width="40" height="24"/><use href="#eye" x="366.8" y="60.8" width="40" height="24"/><use href="#eye" x="412.4" y="60.8" width="40" height="24" class="changed"/>
+        <use href="#eye" x="2.0" y="90.2" width="40" height="24"/><use href="#eye" x="47.6" y="90.2" width="40" height="24"/><use href="#eye" x="93.2" y="90.2" width="40" height="24"/><use href="#eye" x="138.8" y="90.2" width="40" height="24"/><use href="#eye" x="184.4" y="90.2" width="40" height="24"/><use href="#eye" x="230.0" y="90.2" width="40" height="24" class="changed"/><use href="#eye" x="275.6" y="90.2" width="40" height="24"/><use href="#eye" x="321.2" y="90.2" width="40" height="24"/><use href="#eye" x="366.8" y="90.2" width="40" height="24"/><use href="#eye" x="412.4" y="90.2" width="40" height="24"/>
+        <use href="#eye" x="2.0" y="119.6" width="40" height="24"/><use href="#eye" x="47.6" y="119.6" width="40" height="24"/><use href="#eye" x="93.2" y="119.6" width="40" height="24" class="attack"/><use href="#eye" x="138.8" y="119.6" width="40" height="24"/><use href="#eye" x="184.4" y="119.6" width="40" height="24"/><use href="#eye" x="230.0" y="119.6" width="40" height="24"/><use href="#eye" x="275.6" y="119.6" width="40" height="24"/><use href="#eye" x="321.2" y="119.6" width="40" height="24"/><use href="#eye" x="366.8" y="119.6" width="40" height="24"/><use href="#eye" x="412.4" y="119.6" width="40" height="24"/>
+        <use href="#eye" x="2.0" y="149.0" width="40" height="24" class="changed"/><use href="#eye" x="47.6" y="149.0" width="40" height="24"/><use href="#eye" x="93.2" y="149.0" width="40" height="24"/><use href="#eye" x="138.8" y="149.0" width="40" height="24"/><use href="#eye" x="184.4" y="149.0" width="40" height="24"/><use href="#eye" x="230.0" y="149.0" width="40" height="24"/><use href="#eye" x="275.6" y="149.0" width="40" height="24"/><use href="#eye" x="321.2" y="149.0" width="40" height="24"/><use href="#eye" x="366.8" y="149.0" width="40" height="24"/><use href="#eye" x="412.4" y="149.0" width="40" height="24"/>
+        <use href="#eye" x="2.0" y="178.4" width="40" height="24"/><use href="#eye" x="47.6" y="178.4" width="40" height="24"/><use href="#eye" x="93.2" y="178.4" width="40" height="24"/><use href="#eye" x="138.8" y="178.4" width="40" height="24"/><use href="#eye" x="184.4" y="178.4" width="40" height="24"/><use href="#eye" x="230.0" y="178.4" width="40" height="24"/><use href="#eye" x="275.6" y="178.4" width="40" height="24" class="changed"/><use href="#eye" x="321.2" y="178.4" width="40" height="24"/><use href="#eye" x="366.8" y="178.4" width="40" height="24"/><use href="#eye" x="412.4" y="178.4" width="40" height="24"/>
+        <use href="#eye" x="2.0" y="207.8" width="40" height="24"/><use href="#eye" x="47.6" y="207.8" width="40" height="24"/><use href="#eye" x="93.2" y="207.8" width="40" height="24"/><use href="#eye" x="138.8" y="207.8" width="40" height="24"/><use href="#eye" x="184.4" y="207.8" width="40" height="24"/><use href="#eye" x="230.0" y="207.8" width="40" height="24"/><use href="#eye" x="275.6" y="207.8" width="40" height="24"/><use href="#eye" x="321.2" y="207.8" width="40" height="24"/><use href="#eye" x="366.8" y="207.8" width="40" height="24" class="attack"/><use href="#eye" x="412.4" y="207.8" width="40" height="24"/>
+        <use href="#eye" x="2.0" y="237.2" width="40" height="24"/><use href="#eye" x="47.6" y="237.2" width="40" height="24"/><use href="#eye" x="93.2" y="237.2" width="40" height="24"/><use href="#eye" x="138.8" y="237.2" width="40" height="24"/><use href="#eye" x="184.4" y="237.2" width="40" height="24"/><use href="#eye" x="230.0" y="237.2" width="40" height="24"/><use href="#eye" x="275.6" y="237.2" width="40" height="24"/><use href="#eye" x="321.2" y="237.2" width="40" height="24"/><use href="#eye" x="366.8" y="237.2" width="40" height="24"/><use href="#eye" x="412.4" y="237.2" width="40" height="24"/>
+        <use href="#eye" x="2.0" y="266.6" width="40" height="24"/><use href="#eye" x="47.6" y="266.6" width="40" height="24"/><use href="#eye" x="93.2" y="266.6" width="40" height="24"/><use href="#eye" x="138.8" y="266.6" width="40" height="24"/><use href="#eye" x="184.4" y="266.6" width="40" height="24"/><use href="#eye" x="230.0" y="266.6" width="40" height="24"/><use href="#eye" x="275.6" y="266.6" width="40" height="24"/><use href="#eye" x="321.2" y="266.6" width="40" height="24"/><use href="#eye" x="366.8" y="266.6" width="40" height="24"/><use href="#eye" x="412.4" y="266.6" width="40" height="24"/>
+        <circle class="ring" cx="295.6" cy="43.4" r="13"/><circle class="ring" cx="113.2" cy="131.6" r="13"/><circle class="ring" cx="386.8" cy="219.8" r="13"/>
+      </svg>
+      <div class="legend">
+        <span><i style="background:var(--teal)"></i>unchanged</span>
+        <span><i style="background:var(--gold)"></i>changed, harmless</span>
+        <span><i style="background:var(--red)"></i>attack</span>
+      </div>
+      <ol class="findings" aria-label="Ranked findings">
+        <li><span class="sev critical">CRITICAL</span><span class="path">uploads/avatar.jpg.php</span><span class="why">web shell · T1505.003</span></li>
+        <li><span class="sev critical">CRITICAL</span><span class="path">wp-config.php</span><span class="why">timestomped · T1070.006</span></li>
+        <li><span class="sev high">HIGH</span><span class="path">.ssh/authorized_keys</span><span class="why">attacker key · T1098.004</span></li>
+        <li class="quiet"><span class="sev medium">MEDIUM</span><span class="path">about.html</span><span class="why">page edited</span></li>
+        <li class="quiet"><span class="sev info">INFO</span><span class="path">logs/error.log</span><span class="why">log appended, history intact</span></li>
+      </ol>
+      <figcaption class="watch-foot">Findings excerpted from real <code>argus demo</code> output. The eyes are an illustration.</figcaption>
+    </figure>
+  </div>
+</div>
+
+<section id="problem">
+  <div class="wrap">
+    <div class="reveal">
+      <div class="kicker"><span class="greek">α</span>The problem</div>
+      <h2>Attackers change files. <em>Then they cover their tracks.</em></h2>
+      <p class="sub">Every break-in leaves edits behind, and the careful ones are made to look like nothing happened.</p>
+    </div>
+    <div class="moves reveal">
+      <article class="move"><h3>Plant</h3><p>A web shell dressed up as an image, <code>avatar.jpg.php</code>. One web request and they're running commands.</p></article>
+      <article class="move"><h3>Stay</h3><p>Their own key in <code>authorized_keys</code>, a cron job, a new service. A way back in after every reboot.</p></article>
+      <article class="move"><h3>Disguise</h3><p>Backdoor <code>wp-config.php</code>, then put the old timestamp back so the file looks untouched.</p></article>
+      <article class="move"><h3>Erase</h3><p>Cut their own lines out of the access log, so nobody can see where they came from.</p></article>
+    </div>
+    <div class="verdict reveal">
+      <div class="big"><span data-bench="headtohead.aide.reported">288</span></div>
+      <p>changes reported by AIDE, the standard open-source checker, after one routine <code>apt-get install nginx</code>
+      on Ubuntu. The three attacks hidden among them sat at #<span data-bench="headtohead.aide.ranks.0">221</span>,
+      #<span data-bench="headtohead.aide.ranks.1">260</span> and #<span data-bench="headtohead.aide.ranks.2">50</span>.
+      Somebody has to read that far, every time.</p>
+    </div>
+  </div>
+</section>
+
+<section id="how" class="band">
+  <div class="wrap">
+    <div class="reveal">
+      <div class="kicker"><span class="greek">β</span>How it works</div>
+      <h2>Five questions, <em>asked on every scan.</em></h2>
+      <p class="sub">Each layer answers a question a defender actually has. Together they turn a pile of changes into a
+      short, ranked answer.</p>
+    </div>
+    <div class="layers">
+      <div class="layer reveal"><span class="num">I</span><h3>Did anything change?</h3>
+        <div><p>argus fingerprints every file (contents, size, permissions and timestamps) and seals the list with a
+        secret key. If anyone edits that record, the seal breaks.</p>
+        <div class="tech"><span>SHA-256</span><span>HMAC-SHA256</span><span>ctime + inode</span><span>fast rescans</span></div></div></div>
+      <div class="layer reveal"><span class="num">II</span><h3>Does it look like an attack?</h3>
+        <div><p>It recognises web shells and reverse shells, faked and backdated timestamps, scrubbed logs, and the
+        places attackers hide to survive a reboot. Every finding carries its MITRE ATT&amp;CK technique.</p>
+        <div class="tech"><span>signatures</span><span>timestomping</span><span>backdating</span><span>log rewrites</span><span>ATT&amp;CK</span></div></div></div>
+      <div class="layer reveal"><span class="num">III</span><h3>Did someone we trust do it?</h3>
+        <div><p>It asks the package managers. A normal update drops to info. A system binary that no longer matches its
+        package jumps to critical, and so does a package list that was quietly rewritten.</p>
+        <div class="tech"><span>dpkg</span><span>rpm</span><span>pip</span><span>git</span></div></div></div>
+      <div class="layer reveal"><span class="num">IV</span><h3>Can the attacker hide it?</h3>
+        <div><p>Baselines can be signed with an SSH key the server never holds. Every scan lands in a hash-chained
+        journal, and a heartbeat notices if the watcher goes quiet.</p>
+        <div class="tech"><span>SSH signatures</span><span>hash chain</span><span>witness</span><span>heartbeat</span></div></div></div>
+      <div class="layer reveal"><span class="num">V</span><h3>Who needs to know?</h3>
+        <div><p>Results go where people already look: the terminal, a one-file HTML report, GitHub code scanning, the
+        SIEM, or a signed evidence pack for an auditor.</p>
+        <div class="tech"><span>SARIF</span><span>ECS</span><span>CEF</span><span>Sigma</span><span>PCI DSS 11.5.2</span></div></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="proof">
+  <div class="wrap">
+    <div class="reveal">
+      <div class="kicker"><span class="greek">γ</span>The proof</div>
+      <h2>Measured head-to-head, <em>not just claimed.</em></h2>
+      <p class="sub">Same Ubuntu 24.04 server, same routine install of nginx, and three attacks hidden in the churn: a web
+      shell, a timestomped system binary and an attacker's SSH key. AIDE on its stock config against argus.</p>
+    </div>
+
+    <div class="race reveal" role="img" aria-label="Where the three attacks appear in each tool's output. AIDE: 221st, 260th and 50th of 288. argus: 1st, 2nd and 4th of 31.">
+      <div class="race-title"><span>Where the three attacks appear in each tool's output</span><span>further left is better</span></div>
+      <div class="lane"><div class="who">AIDE <span data-bench="headtohead.aide.version">0.18.6</span><small>every change, unranked</small></div>
+        <div class="track them"><span class="fill" style="width:100%"></span></div></div>
+      <div class="lane"><div class="who">argus<small>ranked by severity</small></div>
+        <div class="track us"><span class="fill" style="width:10.76%"></span></div></div>
+      <div class="scale"><span>#1</span><span>#100</span><span>#200</span><span>#288</span></div>
+    </div>
+
+    <div class="table reveal"><table>
+      <thead><tr><th></th><th>AIDE (stock config)</th><th>argus</th></tr></thead>
+      <tbody>
+      <tr><td>entries to read</td><td class="mono"><span data-bench="headtohead.aide.reported">288</span></td>
+          <td class="win"><span data-bench="headtohead.argus.shown">31</span> (<span data-bench="headtohead.argus.explained">166</span> explained by dpkg and folded away)</td></tr>
+      <tr><td>where the three attacks appear</td>
+          <td class="mono lose">#<span data-bench="headtohead.aide.ranks.0">221</span>, #<span data-bench="headtohead.aide.ranks.1">260</span>, #<span data-bench="headtohead.aide.ranks.2">50</span></td>
+          <td class="mono win">#<span data-bench="headtohead.argus.ranks.0">2</span>, #<span data-bench="headtohead.argus.ranks.1">1</span>, #<span data-bench="headtohead.argus.ranks.2">4</span></td></tr>
+      <tr><td>findings rated high or worse</td><td>no severities</td><td class="win"><span data-bench="headtohead.argus.high_or_worse">4</span></td></tr>
+      <tr><td>check time</td><td class="mono"><span data-bench="headtohead.aide.check_s">215.4</span> s</td>
+          <td class="mono win"><span data-bench="headtohead.argus.scan_s">18.4</span> s</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="stats reveal">
+      <div class="stat"><b><span data-bench="corpus.detected">16</span>/<span data-bench="corpus.attacks">16</span></b><span>planted attacks rated high or worse, each with the right ATT&amp;CK technique</span></div>
+      <div class="stat"><b><span data-bench="wordpress.signature_hits">0</span></b><span>false signature hits across <span data-bench="wordpress.files">3785</span> files of a real WordPress release</span></div>
+      <div class="stat"><b><span data-bench="detect.median_s">0.142</span> s</b><span>median time from a dropped web shell to an alert</span></div>
+      <div class="stat"><b><span data-bench="corpus.benign_high">1</span>/<span data-bench="corpus.benign_changes">163</span></b><span>harmless changes flagged high (an edited <code>.htaccess</code>, on purpose)</span></div>
+    </div>
+    <p class="footnote">Every number on this page comes from <code>bench/</code>, is re-run by CI on every change, and is
+    checked against this page by a test. <a href="benchmarks.html">Method and limits</a>.</p>
+  </div>
+</section>
+
+<section id="demo" class="band">
+  <div class="wrap">
+    <div class="reveal">
+      <div class="kicker"><span class="greek">δ</span>See it work</div>
+      <h2>Watch Hermes break in. <em>Ten seconds, no setup.</em></h2>
+      <p class="sub"><code>argus demo</code> builds a small website in a throwaway folder, seals it, lets Hermes (our
+      attacker) loose, then shows what argus makes of it. Every "attack" is harmless text.</p>
+    </div>
+    <figure class="term reveal">
+      <img src="demo.svg" width="1081" height="1242" loading="lazy" alt="argus demo output: six planted attacks ranked critical and high above two harmless edits, a forged baseline refused with HERMES WAS HERE, and the journal still showing the scan that caught the intruder">
+    </figure>
+    <div class="demo-row reveal">
+      <span class="cmd">argus demo</span>
+      <a class="btn" href="sample-report.html">Open the real HTML report</a>
+    </div>
+  </div>
+</section>
+
+<section id="hermes">
+  <div class="wrap myth">
+    <div class="reveal">
+      <div class="kicker"><span class="greek">ε</span>Tamper-proof</div>
+      <h2>In the myth, Hermes put every eye to sleep. <em>Not this time.</em></h2>
+      <p>Argus Panoptes was the hundred-eyed giant the goddess Hera set to keep watch. Some of his eyes were always
+      open, until Hermes lulled them all to sleep. Attackers do the modern version: they don't fight the monitor,
+      they quietly edit what it believes.</p>
+      <p>So argus seals its baseline with a key the attacker doesn't have. Rewrite it, and the next scan refuses to
+      trust a word of it: <strong>HERMES WAS HERE</strong>, exit code 2, and the journal still holds the scan that
+      caught him.</p>
+    </div>
+    <pre class="alarm reveal" aria-label="Terminal output after a forged baseline"><span class="p">$</span> argus scan /srv/www
+<span class="h">HERMES WAS HERE.</span> baseline seal does not match:
+  it was edited, or sealed with a different key.
+  The watcher was put to sleep.
+  Trust nothing this baseline says.
+
+<span class="p">$</span> argus log /srv/www
+  <span class="d">22:04:11</span>  init         7 files
+  <span class="d">22:04:11</span>  scan         8 changes, worst critical
+  <span class="d">22:04:11</span>  seal_broken  <span class="h">tampering detected</span>
+  <span class="ok">chain intact</span>
+<span class="exit">exit 2 · tampering</span></pre>
+  </div>
+</section>
+
+<section id="who" class="band">
+  <div class="wrap">
+    <div class="reveal">
+      <div class="kicker"><span class="greek">ζ</span>Who it's for</div>
+      <h2>Built for the people <em>who get the call.</em></h2>
+    </div>
+    <div class="people reveal">
+      <article class="person"><span class="role">Site &amp; server owners</span><q>Has anyone touched my server?</q>
+        <p>Seal it once, scan on a timer, and hear about it only when something looks wrong.</p>
+        <code>argus init /var/www &amp;&amp; argus scan /var/www</code></article>
+      <article class="person"><span class="role">SOC &amp; blue teams</span><q>Send it to the SIEM, ranked.</q>
+        <p>One event per finding for Elastic (ECS) or ArcSight (CEF), plus six ready-made Sigma rules.</p>
+        <code>argus watch /etc --format ecs</code></article>
+      <article class="person"><span class="role">Compliance &amp; audit</span><q>Prove we monitor file integrity.</q>
+        <p>A signed evidence pack mapped to PCI DSS 11.5.2, NIST SI-7 and SOC 2 CC7.1.</p>
+        <code>argus evidence /var/www -o evidence.zip</code></article>
+      <article class="person"><span class="role">Incident responders</span><q>What did they change, and when?</q>
+        <p>One self-contained HTML report with the reasons, times and ATT&amp;CK technique on every finding.</p>
+        <code>argus peacock /var/www -o report.html</code></article>
+    </div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <div class="reveal">
+      <div class="kicker"><span class="greek">η</span>How it compares</div>
+      <h2>Classic checkers say what changed. <em>argus says whether to worry.</em></h2>
+    </div>
+    <div class="table compare reveal"><table>
+      <thead><tr><th></th><th>argus</th><th>AIDE</th><th>Tripwire OSS</th><th>debsums / rpm -Va</th></tr></thead>
+      <tbody>
+      <tr><td>Ranks changes by how bad they look</td><td class="yes">severity + ATT&amp;CK</td><td class="no">no</td><td class="no">rules you write</td><td class="no">no</td></tr>
+      <tr><td>Tells an upgrade from tampering</td><td class="yes">dpkg, rpm, pip, git</td><td class="no">no</td><td class="no">no</td><td class="yes">packaged files only</td></tr>
+      <tr><td>Spots faked timestamps and scrubbed logs</td><td class="yes">yes</td><td class="no">raw attributes</td><td class="no">raw attributes</td><td class="no">no</td></tr>
+      <tr><td>Baseline the server's root can't forge</td><td class="yes">SSH-signed</td><td class="no">no</td><td class="no">site and local keys</td><td class="no">no</td></tr>
+      <tr><td>Tamper-evident history</td><td class="yes">hash-chained journal</td><td class="no">no</td><td class="no">no</td><td class="no">no</td></tr>
+      <tr><td>Real-time alerts</td><td class="yes">inotify, <span data-bench="detect.median_s">0.142</span> s</td><td class="no">cron</td><td class="no">cron</td><td class="no">no</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section id="coverage" class="band">
+  <div class="wrap">
+    <div class="reveal">
+      <div class="kicker"><span class="greek">θ</span>Coverage</div>
+      <h2>Mapped to MITRE ATT&amp;CK, <em>the language SOCs speak.</em></h2>
+    </div>
 <!-- coverage:start -->
 <p>31 techniques across 7 tactics. Each one is put on a finding only when the file change is unambiguous evidence of it.</p>
 <div class="coverage"><div class="tactic"><h3>execution</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1053/003/" title="Scheduled Task/Job: Cron">T1053.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/006/" title="Scheduled Task/Job: Systemd Timers">T1053.006</a><a class="chip" href="https://attack.mitre.org/techniques/T1059/001/" title="Command and Scripting Interpreter: PowerShell">T1059.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1059/004/" title="Command and Scripting Interpreter: Unix Shell">T1059.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1059/006/" title="Command and Scripting Interpreter: Python">T1059.006</a></div></div><div class="tactic"><h3>persistence</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1037/004/" title="Boot or Logon Initialization Scripts: RC Scripts">T1037.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/003/" title="Scheduled Task/Job: Cron">T1053.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/006/" title="Scheduled Task/Job: Systemd Timers">T1053.006</a><a class="chip" href="https://attack.mitre.org/techniques/T1098/004/" title="Account Manipulation: SSH Authorized Keys">T1098.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1136/001/" title="Create Account: Local Account">T1136.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1505/" title="Server Software Component">T1505</a><a class="chip" href="https://attack.mitre.org/techniques/T1505/003/" title="Server Software Component: Web Shell">T1505.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/001/" title="Create or Modify System Process: Launch Agent">T1543.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/002/" title="Create or Modify System Process: Systemd Service">T1543.002</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/004/" title="Create or Modify System Process: Launch Daemon">T1543.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1546/" title="Event Triggered Execution">T1546</a><a class="chip" href="https://attack.mitre.org/techniques/T1546/004/" title="Event Triggered Execution: Unix Shell Configuration Modification">T1546.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1547/001/" title="Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder">T1547.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1554/" title="Compromise Host Software Binary">T1554</a><a class="chip" href="https://attack.mitre.org/techniques/T1556/003/" title="Modify Authentication Process: Pluggable Authentication Modules">T1556.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1574/006/" title="Hijack Execution Flow: Dynamic Linker Hijacking">T1574.006</a></div></div><div class="tactic"><h3>privilege escalation</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1037/004/" title="Boot or Logon Initialization Scripts: RC Scripts">T1037.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/003/" title="Scheduled Task/Job: Cron">T1053.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/006/" title="Scheduled Task/Job: Systemd Timers">T1053.006</a><a class="chip" href="https://attack.mitre.org/techniques/T1098/004/" title="Account Manipulation: SSH Authorized Keys">T1098.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/001/" title="Create or Modify System Process: Launch Agent">T1543.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/002/" title="Create or Modify System Process: Systemd Service">T1543.002</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/004/" title="Create or Modify System Process: Launch Daemon">T1543.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1546/" title="Event Triggered Execution">T1546</a><a class="chip" href="https://attack.mitre.org/techniques/T1546/004/" title="Event Triggered Execution: Unix Shell Configuration Modification">T1546.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1547/001/" title="Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder">T1547.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1548/001/" title="Abuse Elevation Control Mechanism: Setuid and Setgid">T1548.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1548/003/" title="Abuse Elevation Control Mechanism: Sudo and Sudo Caching">T1548.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1574/006/" title="Hijack Execution Flow: Dynamic Linker Hijacking">T1574.006</a></div></div><div class="tactic"><h3>defense evasion</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1027/010/" title="Obfuscated Files or Information: Command Obfuscation">T1027.010</a><a class="chip" href="https://attack.mitre.org/techniques/T1036/007/" title="Masquerading: Double File Extension">T1036.007</a><a class="chip" href="https://attack.mitre.org/techniques/T1036/008/" title="Masquerading: Masquerade File Type">T1036.008</a><a class="chip" href="https://attack.mitre.org/techniques/T1070/002/" title="Indicator Removal: Clear Linux or Mac System Logs">T1070.002</a><a class="chip" href="https://attack.mitre.org/techniques/T1070/003/" title="Indicator Removal: Clear Command History">T1070.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1070/006/" title="Indicator Removal: Timestomp">T1070.006</a><a class="chip" href="https://attack.mitre.org/techniques/T1222/002/" title="File and Directory Permissions Modification: Linux and Mac">T1222.002</a><a class="chip" href="https://attack.mitre.org/techniques/T1548/001/" title="Abuse Elevation Control Mechanism: Setuid and Setgid">T1548.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1548/003/" title="Abuse Elevation Control Mechanism: Sudo and Sudo Caching">T1548.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1556/003/" title="Modify Authentication Process: Pluggable Authentication Modules">T1556.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1564/001/" title="Hide Artifacts: Hidden Files and Directories">T1564.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1574/006/" title="Hijack Execution Flow: Dynamic Linker Hijacking">T1574.006</a></div></div><div class="tactic"><h3>credential access</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1556/003/" title="Modify Authentication Process: Pluggable Authentication Modules">T1556.003</a></div></div><div class="tactic"><h3>command and control</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1105/" title="Ingress Tool Transfer">T1105</a></div></div><div class="tactic"><h3>impact</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1496/" title="Resource Hijacking">T1496</a></div></div></div>
 <!-- coverage:end -->
-<p style="color:var(--muted);font-size:14px">Import <a href="attack-coverage.json">attack-coverage.json</a> into the
-<a href="https://mitre-attack.github.io/attack-navigator/">ATT&amp;CK Navigator</a> for the full map, or read
-<a href="attack-mapping.html">which rule evidences which technique</a>.</p>
+    <p class="footnote">Load <a href="attack-coverage.json">attack-coverage.json</a> into the
+    <a href="https://mitre-attack.github.io/attack-navigator/">ATT&amp;CK Navigator</a>, or read
+    <a href="attack-mapping.html">which rule evidences which technique</a>.</p>
+  </div>
+</section>
 
-<h2>Why "argus"?</h2>
-<p>Argus Panoptes was the hundred-eyed giant Hera set to watch over Io. Some of his eyes were always open.
-Hermes lulled every one of them to sleep with stories and killed him. argus the tool watches the same way: cheap
-checks on every tick, every eye open on the deep scans. It's built for the day Hermes comes back. If he rewrites
-the baseline, argus says <code>HERMES WAS HERE</code> and exits 2. The HTML report is called the peacock, after the
-bird Hera gave Argus's eyes to.</p>
+<section id="built">
+  <div class="wrap">
+    <div class="reveal">
+      <div class="kicker"><span class="greek">ι</span>Under the hood</div>
+      <h2>Engineered like a product, <em>not a weekend script.</em></h2>
+    </div>
+    <div class="eng reveal">
+      <div><h3>Zero dependencies</h3><p>Python standard library only. Nothing to vet but argus itself.</p></div>
+      <div><h3>Tested on every platform</h3><p>CI on Linux, macOS and Windows across Python 3.10 to 3.13, with a branch-coverage gate.</p></div>
+      <div><h3>Benchmarks in CI</h3><p>The AIDE head-to-head and the attack corpus re-run on every change. A missed attack fails the build.</p></div>
+      <div><h3>Every claim checked</h3><p>A test fails if this page or the README quotes a number the benchmarks don't back.</p></div>
+      <div><h3>Safe by design</h3><p>argus never modifies, deletes or quarantines what it watches. Test attacks are inert text.</p></div>
+      <div><h3>Speaks the standards</h3><p>SARIF, ECS, CEF, Sigma and ATT&amp;CK, so it drops into the tools teams already run.</p></div>
+    </div>
+  </div>
+</section>
 
-<footer>MIT licensed · <a href="https://github.com/danielguillaumont/argus">source</a> ·
-<a href="provenance.html">provenance</a> · <a href="siem.html">SIEM &amp; audit</a> · <a href="benchmarks.html">benchmarks</a></footer>
+<section id="start" class="closing">
+  <div class="wrap reveal">
+    <div class="kicker" style="justify-content:center"><span class="greek">κ</span>Try it</div>
+    <h2>Read the code. <em>Run the demo.</em></h2>
+    <p class="sub">Two commands and about ten seconds. Nothing outside a temporary folder is touched.</p>
+    <pre class="install"><span class="p">$ </span>pip install git+https://github.com/danielguillaumont/argus
+<span class="p">$ </span>argus demo   <span class="c"># a staged break-in, caught</span></pre>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/danielguillaumont/argus">View on GitHub</a>
+      <a class="btn" href="https://github.com/danielguillaumont/argus/releases/latest">Latest release</a>
+    </div>
+  </div>
+</section>
+
 </main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="favicon.svg" alt=""><span>ARGUS</span></a>
+    <nav aria-label="More">
+      <a href="https://github.com/danielguillaumont/argus">Source</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="siem.html">SIEM &amp; audit</a>
+      <a href="provenance.html">Provenance</a>
+      <a href="attack-mapping.html">ATT&amp;CK mapping</a>
+      <a href="sample-report.html">Sample report</a>
+    </nav>
+    <span>MIT licence · built by <a href="https://github.com/danielguillaumont">Daniel Guillaumont</a></span>
+  </div>
+</footer>
 </body>
 </html>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>argus</title>
+  <path d="M4 32 Q32 6 60 32 Q32 58 4 32 Z" fill="#0b1618" stroke="#d9b45a" stroke-width="3"/>
+  <ellipse cx="32" cy="32" rx="15" ry="13" fill="#1d8f86"/>
+  <ellipse cx="32" cy="32" rx="10" ry="9" fill="#2a64c4"/>
+  <circle cx="32" cy="32" r="5.5" fill="#06090a"/>
+  <circle cx="35" cy="28.5" r="2" fill="#f4ead2"/>
+</svg>
