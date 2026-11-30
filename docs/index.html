@@ -213,8 +213,8 @@
       <div class="stat"><b><span data-bench="detect.median_s">0.142</span> s</b><span>median time from a dropped web shell to an alert</span></div>
       <div class="stat"><b><span data-bench="corpus.benign_high">1</span>/<span data-bench="corpus.benign_changes">163</span></b><span>harmless changes flagged high (an edited <code>.htaccess</code>, on purpose)</span></div>
     </div>
-    <p class="footnote">Every number on this page comes from <code>bench/</code>, is re-run by CI on every change, and is
-    checked against this page by a test. <a href="benchmarks.html">Method and limits</a>.</p>
+    <p class="footnote">Every number on this page comes from <code>bench/</code>, is re-run by CI (the AIDE head-to-head on every merge
+    and nightly), and is checked against this page by a test. <a href="benchmarks.html">Method and limits</a>.</p>
   </div>
 </section>
 
@@ -331,7 +331,7 @@
     <div class="eng reveal">
       <div><h3>Zero dependencies</h3><p>Python standard library only. Nothing to vet but argus itself.</p></div>
       <div><h3>Tested on every platform</h3><p>CI on Linux, macOS and Windows across Python 3.10 to 3.13, with a branch-coverage gate.</p></div>
-      <div><h3>Benchmarks in CI</h3><p>The AIDE head-to-head and the attack corpus re-run on every change. A missed attack fails the build.</p></div>
+      <div><h3>Benchmarks in CI</h3><p>The attack corpus re-runs on every change, the AIDE head-to-head on every merge and nightly. A missed attack fails the build.</p></div>
       <div><h3>Every claim checked</h3><p>A test fails if this page or the README quotes a number the benchmarks don't back.</p></div>
       <div><h3>Safe by design</h3><p>argus never modifies, deletes or quarantines what it watches. Test attacks are inert text.</p></div>
       <div><h3>Speaks the standards</h3><p>SARIF, ECS, CEF, Sigma and ATT&amp;CK, so it drops into the tools teams already run.</p></div>

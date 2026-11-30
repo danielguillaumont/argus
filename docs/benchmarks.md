@@ -2,8 +2,9 @@
 
 The README table is generated from `bench/results/*.json` by `python bench/run.py --write-readme`.
 `tests/test_bench.py` fails if the table and the JSON disagree, if the corpus numbers no longer
-match a fresh run, or if argus misses a planted attack. CI's `bench` job reruns everything on a
-clean `ubuntu:24.04` container on every push and uploads the raw JSON as an artifact.
+match a fresh run, or if argus misses a planted attack. CI's `bench` job reruns them on a clean
+`ubuntu:24.04` container and uploads the raw JSON as an artifact: the corpus on every PR, the AIDE
+head-to-head (20-40 minutes) on every push to main, nightly and on demand. See ADR 0003.
 
 ## 1. The corpus (deterministic)
 
