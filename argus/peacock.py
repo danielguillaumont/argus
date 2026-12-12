@@ -21,7 +21,8 @@ _EYE = """<svg viewBox="0 0 64 40" width="56" height="35" aria-hidden="true">
 <circle cx="32" cy="20" r="5" fill="var(--eye-4)"/>
 <circle cx="34" cy="18" r="1.6" fill="#fff" opacity=".85"/></svg>"""
 
-_KIND = {"added": "+", "removed": "&minus;", "modified": "~", "renamed": "&rarr;", "mode": "%"}
+_KIND = {"added": "+", "removed": "&minus;", "modified": "~", "renamed": "&rarr;", "mode": "%",
+         "tampered": "!", "unowned": "?", "found": "*", "edited": "~", "process": "@"}  # fmt: skip
 
 _CSS = """
 :root{--bg:#f7f6f2;--panel:#fff;--ink:#1d2321;--muted:#5d6763;--line:#e2e0d8;
@@ -97,13 +98,22 @@ def render(
     baseline_created: str,
     errors: list[tuple[str, str]] | None = None,
     generated: str | None = None,
+    hunt: bool = False,
 ) -> str:
     errors = errors or []
     now = generated or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     counts = Counter(f.severity for f in findings)
     top = findings[0].severity if findings else None
 
-    if not findings:
+    if hunt and not findings:
+        verdict = '<div class="verdict" style="--v:var(--ok)">Nothing on this box looks like an intruder.</div>'
+    elif hunt:
+        n = len(findings)
+        verdict = (
+            f'<div class="verdict" style="--v:var(--{top})">{n} finding{"s" if n != 1 else ""} without a baseline. '
+            f'Worst: <span style="color:var(--{top})">{top}</span>.</div>'
+        )
+    elif not findings:
         verdict = '<div class="verdict" style="--v:var(--ok)">All eyes open. Nothing has changed since the baseline was sealed.</div>'
     else:
         n = len(findings)
@@ -126,6 +136,7 @@ def render(
         + "</div>"
     )
 
+    sub = escape(baseline_created) if hunt else f"baseline sealed {escape(baseline_created)}"
     body = "".join(_row(f) for f in findings) or '<div class="empty">No drift.</div>'
     unreadable = ""
     if errors:
@@ -141,10 +152,10 @@ def render(
 
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Argus Drift Report</title><style>{_CSS}</style></head>
+<title>Argus {"Hunt" if hunt else "Drift"} Report</title><style>{_CSS}</style></head>
 <body><main>
-<header>{_EYE}<h1>Argus drift report</h1></header>
-<p class="sub">{escape(root)}<br>baseline sealed {escape(baseline_created)} &middot; scanned {now}</p>
+<header>{_EYE}<h1>Argus {"hunt" if hunt else "drift"} report</h1></header>
+<p class="sub">{escape(root)}<br>{sub} &middot; scanned {now}</p>
 {verdict}
 <div class="cards">{cards}</div>
 {filters if findings else ""}

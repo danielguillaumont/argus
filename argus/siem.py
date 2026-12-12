@@ -26,9 +26,12 @@ ECS_VERSION = "8.11.0"
 # event.severity is a number; these match the risk scores Elastic Security uses for its own rules.
 ECS_SEVERITY = {"info": 1, "low": 21, "medium": 47, "high": 73, "critical": 99}
 CEF_SEVERITY = {"info": 1, "low": 3, "medium": 5, "high": 8, "critical": 10}
-_EVENT_TYPE = {"added": "creation", "modified": "change", "removed": "deletion", "renamed": "change", "mode": "change"}
+_EVENT_TYPE = {"added": "creation", "modified": "change", "removed": "deletion", "renamed": "change", "mode": "change",
+               "tampered": "info", "unowned": "info", "found": "info", "edited": "info", "process": "info"}  # fmt: skip
 _ACTION = {"added": "file-added", "modified": "file-modified", "removed": "file-removed",
-           "renamed": "file-renamed", "mode": "permissions-changed"}  # fmt: skip
+           "renamed": "file-renamed", "mode": "permissions-changed",
+           "tampered": "package-file-tampered", "unowned": "unowned-file", "found": "suspicious-file",
+           "edited": "config-edited", "process": "suspicious-process"}  # fmt: skip
 
 
 def _iso(ns: int | float | None = None) -> str:

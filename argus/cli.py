@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__, attack, evidence, journal, peacock, realtime, sarif, siem, sshsig
+from . import __version__, attack, evidence, hunt, journal, peacock, realtime, sarif, siem, sshsig
 from .core import DEFAULT_EYES, DEFAULT_IGNORES, Changes, diff, glance, load_ignore_file, snapshot
 from .provenance import Provenance
 from .seal import ArgusError, SealBroken, load_baseline, load_key, save_baseline
@@ -34,6 +34,12 @@ _KIND_LABEL = {
     "removed": "- removed ",
     "renamed": "> renamed ",
     "mode": "% mode    ",
+    # argus hunt: no baseline, so a verdict instead of a change
+    "tampered": "! tampered",
+    "unowned": "? unowned ",
+    "found": "* found   ",
+    "edited": "~ edited  ",
+    "process": "@ process ",
 }
 _GENERIC = {"content changed", "new file", "file removed", "moved, content unchanged"}
 
@@ -315,6 +321,90 @@ def cmd_scan(args: argparse.Namespace) -> int:
     if failing:
         _run_hook(args.on_drift, payload)
     return EXIT_DRIFT if failing else EXIT_CLEAN
+
+
+def _since(text: str) -> int:
+    """``--since``: a date (``2026-12-01``), a UTC time (``2026-12-01T09:30``), or a span back from now (``3d``)."""
+    text = text.strip()
+    for fmt in ("%Y-%m-%d", "%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M:%SZ"):
+        try:
+            when = datetime.strptime(text, fmt).replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        return int(when.timestamp()) * 10**9
+    try:
+        return time.time_ns() - int(_duration(text) * 10**9)
+    except argparse.ArgumentTypeError:
+        raise argparse.ArgumentTypeError(f"not a date or a duration: {text!r} (try 2026-12-01 or 3d)") from None
+
+
+def cmd_hunt(args: argparse.Namespace) -> int:
+    """No baseline: rank what on this box no package, commit or admin can vouch for."""
+    s = _Style(sys.stdout)
+    root = Path(os.path.abspath(args.path))  # not resolve(): /proc/<pid>/root must stay what it says
+    if not root.is_dir():
+        raise ArgusError(f"{args.path} is not a directory")
+    if args.sysroot and not Path(args.sysroot).is_dir():
+        raise ArgusError(f"{args.sysroot} is not a directory")
+    ignores = list(hunt.HUNT_IGNORES) + list(args.ignore or [])
+    live = False if args.no_processes else None
+    result = hunt.hunt(root, args.sysroot, args.since, ignores, eyes=args.eyes, live=live)
+    findings = result.findings
+    fmt = _format(args)
+
+    if fmt == "json":
+        _out(json.dumps({"argus": __version__, "mode": "hunt", **result.to_json()}, indent=2))
+    elif fmt in _MACHINE:
+        sys.stdout.write(_siem(fmt, root, findings, {}))
+        sys.stdout.flush()
+    else:
+        what = ", ".join(result.sources) or "no package database"
+        _out(
+            f"{s('1;36', 'argus hunt')}  {result.root}  {_plural(result.files, 'file')}, "
+            f"{result.verified} verified against {what} ({result.elapsed_s:.1f} s)"
+        )
+        if result.processes != "not checked":
+            _out(f"       processes: {result.processes}")
+        _print_errors(result.errors[:10], s)
+        if len(result.errors) > 10:
+            _err(f"  {s('2', f'... and {len(result.errors) - 10} more unreadable')}")
+        shown = findings if args.all else [f for f in findings if f.severity != "low"]
+        _print_findings(shown, s)
+        quiet = len(findings) - len(shown)
+        if findings:
+            top = findings[0].severity
+            _out(f"       {s('1', _plural(len(findings), 'finding'))}, worst: {s(_SEV_STYLE[top], top)}")
+        else:
+            _out(f"       {s('1;32', 'nothing here looks like an intruder.')}")
+        if quiet:
+            _out(f"       {s('2', f'{quiet} low (edited configs and the like) hidden; --all lists them')}")
+        if result.local_executables:
+            n = result.local_executables
+            local = f"{n} executable{'s' if n != 1 else ''} under /usr/local and /opt not package-managed (normal)"
+            _out(f"       {s('2', local)}")
+        timeline = [(t, f) for t, f in result.timeline() if f.severity != "low"]
+        if timeline:
+            _out(f"       {s('1', 'newest first:')}")
+            for t, f in timeline:
+                when = datetime.fromtimestamp(t / 1e9, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+                _out(f"         {s('2', when)}  {f.path}")
+
+    if args.report:
+        Path(args.report).write_text(
+            peacock.render(result.root, findings, result.files, "hunt, no baseline", result.errors, hunt=True),
+            encoding="utf-8",
+        )
+        if fmt == "text":
+            _out(f"       report    {args.report}")
+    if args.sarif:
+        Path(args.sarif).write_text(json.dumps(sarif.render(findings), indent=2), encoding="utf-8")
+        if fmt == "text":
+            _out(f"       sarif     {args.sarif}")
+
+    top = worst(findings)
+    if top in ("high", "critical"):
+        return EXIT_HERMES
+    return EXIT_DRIFT if top == "medium" else EXIT_CLEAN
 
 
 def cmd_peacock(args: argparse.Namespace) -> int:
@@ -781,6 +871,31 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--open", action="store_true", help="open the report in a browser afterwards")
     sp.add_argument("--fast", action="store_true", help="no pauses between steps")
     sp.set_defaults(func=cmd_demo)
+
+    sp = sub.add_parser(
+        "hunt",
+        help="no baseline needed: rank what on a live box or a mounted image looks like an intruder",
+        description="Exit codes: 0 nothing at medium or above, 1 medium, 2 high or critical, 3 error.",
+    )
+    sp.add_argument("path", nargs="?", default="/", help="what to hunt (default: /)")
+    sp.add_argument(
+        "--sysroot", metavar="DIR", help="root of the system whose package database applies (default: auto)"
+    )
+    sp.add_argument(
+        "--since",
+        type=_since,
+        metavar="WHEN",
+        help="start of the incident window (2026-12-01, 2026-12-01T09:30 UTC, or 3d): raises what changed after it",
+    )
+    sp.add_argument("--json", action="store_true", help="machine-readable output (same as --format json)")
+    sp.add_argument("--format", choices=("text", "json", "ecs", "cef"), default="text")
+    sp.add_argument("--report", metavar="FILE", help="also write the HTML report here")
+    sp.add_argument("--sarif", metavar="FILE", help="also write SARIF here")
+    sp.add_argument("--all", action="store_true", help="also list low findings (edited configs and the like)")
+    sp.add_argument("--no-processes", action="store_true", help="skip the running-process checks")
+    sp.add_argument("-i", "--ignore", action="append", metavar="GLOB", help="extra ignore pattern (repeatable)")
+    sp.add_argument("-e", "--eyes", type=int, default=DEFAULT_EYES, help=f"parallel readers (default: {DEFAULT_EYES})")
+    sp.set_defaults(func=cmd_hunt)
 
     sp = sub.add_parser("init", help="hash everything and seal a baseline")
     common(sp)

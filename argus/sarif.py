@@ -16,6 +16,11 @@ _RULES = {
     "removed": "a file in the sealed baseline is gone",
     "renamed": "a file moved without its contents changing",
     "mode": "a file's permission bits changed",
+    "tampered": "a package-owned file no longer matches its package manifest",
+    "unowned": "a file no package installed, in a place where that matters",
+    "found": "a file whose name or content looks like an attack",
+    "edited": "a package config file was edited since install",
+    "process": "a running process whose executable looks like an attack",
 }
 
 
@@ -32,7 +37,7 @@ def render(findings: Sequence[Finding]) -> dict:
                 {
                     "id": rule_id,
                     "name": f"{f.severity.title()}{f.kind.title()}File",
-                    "shortDescription": {"text": f"{f.severity} drift: {_RULES[f.kind]}"},
+                    "shortDescription": {"text": f"{f.severity}: {_RULES[f.kind]}"},
                     "defaultConfiguration": {"level": _LEVEL[f.severity]},
                     "properties": {"security-severity": _SCORE[f.severity], "tags": ["security", "integrity"]},
                 }
