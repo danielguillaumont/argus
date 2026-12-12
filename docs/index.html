@@ -55,7 +55,7 @@
 <div class="ticker" aria-label="At a glance">
   <div class="wrap">
     <span class="live"><i></i>Watching</span>
-    <span><b>v1.1.0</b> · MIT</span>
+    <span><b>v1.2.0</b> · MIT</span>
     <span><b>0</b> dependencies</span>
     <span class="wide">Linux · macOS · Windows</span>
     <span class="wide">MITRE ATT&amp;CK mapped</span>
@@ -249,6 +249,24 @@
     after the package was installed, and the kernel sets that time, not the attacker. Hunted again from outside, through
     the box's root as you would a mounted image: <span data-bench="hunt.offline.found">11</span>/<span data-bench="hunt.n">11</span>
     at high or worse. <a href="hunt.html">Method and limits</a>.</p>
+
+    <div class="table reveal"><table>
+      <thead><tr><th>A running nginx container, after a deploy and an apt install</th><th>docker diff</th><th>argus hunt --container</th></tr></thead>
+      <tbody>
+      <tr><td>lines to read</td>
+          <td class="mono lose"><span data-bench="container.docker_diff.lines">160</span>, unranked</td>
+          <td class="mono win"><span data-bench="container.argus.findings">13</span></td></tr>
+      <tr><td>planted attacks at high or worse (of <span data-bench="container.n">9</span>)</td>
+          <td>no severities</td>
+          <td class="mono win"><span data-bench="container.argus.found">9</span></td></tr>
+      <tr><td>other findings at high or worse</td><td>no severities</td>
+          <td class="mono win"><span data-bench="container.argus.false_high_count">0</span></td></tr>
+      </tbody>
+    </table></div>
+    <p class="footnote"><code>sudo argus hunt --container web</code> checks only what changed since the container started
+    from its image, against the image's own packages, plus the container's own processes. It asks the engine for
+    <code>inspect</code> and <code>diff</code>, nothing else. One plant is a program whose file was deleted:
+    <code>docker diff</code> can't show it, the process check can.</p>
   </div>
 </section>
 

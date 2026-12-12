@@ -94,9 +94,62 @@ It needs no key and writes nothing inside the tree it hunts.
   subdirectory of an image.
 - **Nothing runs from the image.** For rpm images argus calls the *host's* `rpm --root`.
 
+## Hunting a running container
+
+```sh
+sudo argus hunt --container web        # or --engine podman
+```
+
+A container's image is a baseline nobody had to seal: its layers are what shipped. The engine
+already knows which paths the container added, changed or deleted since it started from that
+image. argus ranks those paths the way it ranks a host:
+
+- **It asks the engine two read-only questions:** `inspect` (the container's PID, image and
+  start time) and `diff` (what changed). It never runs `exec`, `cp` or `export`, never runs
+  anything inside the container, and never writes there. The benchmark checks that `docker diff`
+  is the same before and after.
+- **It reads each file through `/proc/<pid>/root`**, the container's own view of its filesystem,
+  and checks package files against the *image's* package database.
+- **The incident window opens when the container started.** So an unowned key or cron entry that
+  appeared since then is high, not medium. `--since` moves the window.
+- **Deletions count:**
+  - a deleted log or shell history is high (T1070.002, T1070.003)
+  - a deleted file the image's packages shipped is medium
+  - files deleted from `tmp` and caches are not reported
+- **Processes:** only the container's own, matched by PID namespace. A program running from a
+  hidden or world-writable directory, from memory or from a deleted file is reported here, even
+  when `docker diff` has nothing to show because the file is gone.
+- **`--image-too`** also hunts the files the image shipped, for when you don't trust the image
+  either.
+- **A replaced default page is a deploy.** A package's static web file (`index.html`, `.css`,
+  `.js`, images) replaced in a web root is low, not a tampered package file. Executables and
+  scripts there stay critical, and signatures (a web shell) still apply.
+
+It needs root on the Linux host, because `/proc/<pid>/root` belongs to root. On Docker Desktop
+(macOS, Windows) the containers run inside a VM. There, hunt from a helper container that shares
+the target's PID namespace:
+
+```sh
+docker run --rm --pid=container:web -v "$PWD/argus.pyz:/argus.pyz:ro" python:3-slim \
+  python3 /argus.pyz hunt /proc/1/root --since <the container's start time>
+```
+
+Limits:
+
+- A stopped container has no `/proc/<pid>/root`. Hunt the files from `docker export` through a
+  mount instead; `export` resets times, so the time rules go quiet.
+- Only the container's writable layer is drift. An attacker who can rebuild or replace the image
+  is out of scope without `--image-too`, and even then the image's own package database is what
+  argus trusts.
+
 ## Measured
 
 The benchmark plants inert attacks in a throwaway Ubuntu container nobody baselined. It runs
 `debsums -s`, `dpkg --verify` and `argus hunt` on the same tree, then hunts the same box from
 outside. Results are in the README's benchmark block and in `bench/results/hunt.json`. The method is
 in `bench/hunt.py`.
+
+The container benchmark (`bench/container.py`) runs the official nginx image. It serves pages,
+edits and reloads the config, deploys a site with `docker cp` and installs `procps` with apt.
+Then it plants 9 inert attacks and compares `docker diff` with `argus hunt --container`. Results
+are in `bench/results/container.json`; CI reruns it on main and nightly.

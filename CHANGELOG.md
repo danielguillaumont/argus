@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.2.0
+
+**Containers.** A running container's image is a baseline nobody had to seal.
+
+- **`argus hunt --container NAME`**: ranks what changed in a running container since it
+  started from its image.
+  - It asks Docker or Podman for two things only, `inspect` and `diff`. It never runs `exec`,
+    `cp` or `export`, and never writes inside the container.
+  - It reads each changed file through `/proc/<pid>/root` and checks it against the image's own
+    package database.
+  - The incident window opens at the container's start, so new unowned keys and cron entries are
+    high.
+  - A deleted log or shell history is high; a deleted package file is medium.
+  - It checks only the container's own processes, matched by PID namespace, including one running
+    from a file that has since been deleted.
+  - `--image-too` also hunts the files the image shipped.
+  - Without root on the host (or on Docker Desktop), it exits 3 and prints the helper-container
+    command that works.
+- **Hunt, everywhere:** a package's static web page (`index.html`, `.css`, `.js`, images)
+  replaced in a web root is now low (a site deploy), not a critical tampered package file.
+  Scripts and executables there stay critical, and signatures still apply.
+- **Measured:** on a running nginx container, after a config reload, a `docker cp` deploy and an
+  apt install:
+  - `argus hunt --container` puts all 9 planted attacks at high or worse in 13 findings, with no
+    other high findings.
+  - `docker diff` lists 160 unranked lines and cannot show the program whose file was deleted.
+  - `docker diff` is the same before and after the hunt.
+  - CI reruns this on main and nightly.
+
 ## 1.1.0
 
 **No baseline? argus hunts anyway.** Most breached servers never had a baseline sealed. argus
