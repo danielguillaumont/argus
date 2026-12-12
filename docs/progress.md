@@ -10,7 +10,7 @@
 | 5: Measured, not claimed | ✅ 2026-11-29 | #14 | corpus 16/16 at high+ (worst rank #17 of 179, 1/163 benign high); AIDE head-to-head on Ubuntu 24.04 (attacks at #2/#1/#4 vs AIDE #221/#260/#50, 4 highs); 0 signature hits on 3,785 WordPress files; found and fixed archive-extract backdating FPs, systemd enable-link and eipp.log.xz FPs; anchored ignores; CI bench job |
 | 6: Speaks SOC and audit | ✅ 2026-11-29 | #15 | ECS 8.11 + CEF on scan/watch (tamper event included), 6 Sigma rules evaluated against real events, `argus evidence` packs with controls mapping, `verify --evidence` round-trip and tamper tests |
 | 7: See it in 10 seconds | ✅ 2026-11-29 | #16 | `argus demo` in the package (five acts, ~0.7 s with `--fast`), README revamp (mermaid layers, comparison table), `docs/index.html` explainer with tested numbers, v1.0.0 |
-| 8: argus hunt, no baseline needed | 🚧 in review | | baseline-free sweep: package files vs dpkg/rpm/pip/git, rewritten dpkg manifests by ctime, unowned setuid/system/tmp executables, persistence, signatures, live processes; benchmark vs debsums and `dpkg --verify` in `bench/results/hunt.json`; unowned persistence starts at medium ([ADR 0004](adr/0004-hunt-persistence-severity.md)) |
+| 8: argus hunt, no baseline needed | ✅ 2026-12-12 | #25 | baseline-free sweep: package files vs dpkg/rpm/pip/git, rewritten dpkg manifests by ctime, unowned setuid/system/tmp executables, persistence, signatures, live processes; benchmark vs debsums and `dpkg --verify` in `bench/results/hunt.json`; unowned persistence starts at medium ([ADR 0004](adr/0004-hunt-persistence-severity.md)); 11/11 planted attacks high or worse live and offline, 0 other highs, vs 1/11 for debsums and `dpkg --verify` |
 
 ## After 1.0
 
