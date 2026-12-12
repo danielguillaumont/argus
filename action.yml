@@ -1,10 +1,15 @@
 name: argus integrity scan
-description: Scan a directory against a sealed argus baseline and fail the job on drift.
+description: Scan a directory against a sealed argus baseline, or hunt one that never had a baseline, and fail on what it finds.
 branding:
   icon: eye
   color: green
 
 inputs:
+  mode:
+    description: >
+      scan (compare with a sealed baseline) or hunt (no baseline: rank what no package, commit or
+      admin vouches for, see docs/hunt.md).
+    default: scan
   path:
     description: Directory to scan.
     default: "."
@@ -12,7 +17,7 @@ inputs:
     description: Baseline file. Defaults to <path>/.argus/baseline.json.
     default: ""
   init:
-    description: Seal a fresh baseline first (for "nothing after this step may touch X" checks).
+    description: Seal a fresh baseline first (for "nothing after this step may touch X" checks). scan only.
     default: "false"
   fail-on:
     description: Lowest severity that fails the job (info, low, medium, high, critical).
@@ -23,14 +28,18 @@ inputs:
   sarif:
     description: Where to write SARIF 2.1.0 findings (for github/codeql-action/upload-sarif).
     default: argus.sarif
+  since:
+    description: hunt only. Raise anything unowned that changed after this date or span (2026-12-01, 6h).
+    default: ""
   key:
-    description: Sealing key. Pass a secret, e.g. secrets.ARGUS_KEY.
-    required: true
+    description: Sealing key, required for scan. Pass a secret, e.g. secrets.ARGUS_KEY. hunt needs none.
+    required: false
+    default: ""
 
 outputs:
   worst:
     description: Highest severity found, empty when clean.
-    value: ${{ steps.scan.outputs.worst }}
+    value: ${{ steps.scan.outputs.worst || steps.hunt.outputs.worst }}
 
 # Inputs reach the shell only through environment variables, never by ${{ }}
 # interpolation into the script, so a hostile input value can't inject commands.
@@ -40,8 +49,40 @@ runs:
     - shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
-      run: python -m pip install --quiet "$ACTION_PATH"
-    - if: inputs.init == 'true'
+        IN_MODE: ${{ inputs.mode }}
+        IN_KEY: ${{ inputs.key }}
+      run: |
+        case "$IN_MODE" in
+          scan) [ -n "$IN_KEY" ] || { echo "::error::mode scan needs key (a secret)"; exit 3; } ;;
+          hunt) ;;
+          *) echo "::error::mode must be scan or hunt, not '$IN_MODE'"; exit 3 ;;
+        esac
+        python -m pip install --quiet "$ACTION_PATH"
+    - if: inputs.mode == 'hunt'
+      id: hunt
+      shell: bash
+      env:
+        IN_PATH: ${{ inputs.path }}
+        IN_SINCE: ${{ inputs.since }}
+        IN_FAIL_ON: ${{ inputs.fail-on }}
+        IN_REPORT: ${{ inputs.report }}
+        IN_SARIF: ${{ inputs.sarif }}
+      run: |
+        set +e
+        args=("$IN_PATH" --no-processes)
+        [ -n "$IN_SINCE" ] && args+=(--since "$IN_SINCE")
+        argus hunt "${args[@]}" --json > argus-findings.json
+        [ $? -eq 3 ] && exit 3
+        argus hunt "${args[@]}" --report "$IN_REPORT" --sarif "$IN_SARIF"
+        python - "$IN_FAIL_ON" <<'PY'
+        import json, os, sys
+        order = ["info", "low", "medium", "high", "critical"]
+        worst = json.load(open("argus-findings.json"))["worst"] or ""
+        with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+            out.write(f"worst={worst}\n")
+        sys.exit(1 if worst and order.index(worst) >= order.index(sys.argv[1]) else 0)
+        PY
+    - if: inputs.mode == 'scan' && inputs.init == 'true'
       shell: bash
       env:
         ARGUS_KEY: ${{ inputs.key }}
@@ -51,7 +92,8 @@ runs:
         args=("$IN_PATH" --force)
         [ -n "$IN_BASELINE" ] && args+=(-b "$IN_BASELINE")
         argus init "${args[@]}"
-    - id: scan
+    - if: inputs.mode == 'scan'
+      id: scan
       shell: bash
       env:
         ARGUS_KEY: ${{ inputs.key }}
