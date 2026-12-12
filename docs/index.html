@@ -55,7 +55,7 @@
 <div class="ticker" aria-label="At a glance">
   <div class="wrap">
     <span class="live"><i></i>Watching</span>
-    <span><b>v1.2.0</b> · MIT</span>
+    <span><b>v1.3.0</b> · MIT</span>
     <span><b>0</b> dependencies</span>
     <span class="wide">Linux · macOS · Windows</span>
     <span class="wide">MITRE ATT&amp;CK mapped</span>
@@ -225,7 +225,7 @@
       <div class="kicker"><span class="greek">δ</span>No baseline?</div>
       <h2>Most breached servers never had a baseline. <em>argus hunts anyway.</em></h2>
       <p class="sub"><code>argus hunt /</code> needs no history. It asks what the box can still vouch for: every
-      package file against dpkg, rpm, pip or git, every dpkg manifest against the time it was written, and everything
+      package file against dpkg, rpm, apk, pip or git, every dpkg manifest against the time it was written, and everything
       no package installed in the places intruders live. Then it ranks what's left.</p>
     </div>
 
@@ -266,7 +266,10 @@
     <p class="footnote"><code>sudo argus hunt --container web</code> checks only what changed since the container started
     from its image, against the image's own packages, plus the container's own processes. It asks the engine for
     <code>inspect</code> and <code>diff</code>, nothing else. One plant is a program whose file was deleted:
-    <code>docker diff</code> can't show it, the process check can.</p>
+    <code>docker diff</code> can't show it, the process check can. On <code>nginx:alpine</code>, with Alpine's own
+    plants (a busybox applet link redirected, a <code>/etc/periodic</code> job), it finds
+    <span data-bench="container_alpine.argus.found">10</span>/<span data-bench="container_alpine.n">10</span> at high
+    or worse with <span data-bench="container_alpine.argus.false_high_count">0</span> other highs.</p>
   </div>
 </section>
 
@@ -348,7 +351,7 @@
       <thead><tr><th></th><th>argus</th><th>AIDE</th><th>Tripwire OSS</th><th>debsums / rpm -Va</th></tr></thead>
       <tbody>
       <tr><td>Ranks changes by how bad they look</td><td class="yes">severity + ATT&amp;CK</td><td class="no">no</td><td class="no">rules you write</td><td class="no">no</td></tr>
-      <tr><td>Tells an upgrade from tampering</td><td class="yes">dpkg, rpm, pip, git</td><td class="no">no</td><td class="no">no</td><td class="yes">packaged files only</td></tr>
+      <tr><td>Tells an upgrade from tampering</td><td class="yes">dpkg, rpm, apk, pip, git</td><td class="no">no</td><td class="no">no</td><td class="yes">packaged files only</td></tr>
       <tr><td>Spots faked timestamps and scrubbed logs</td><td class="yes">yes</td><td class="no">raw attributes</td><td class="no">raw attributes</td><td class="no">no</td></tr>
       <tr><td>Baseline the server's root can't forge</td><td class="yes">SSH-signed</td><td class="no">no</td><td class="no">site and local keys</td><td class="no">no</td></tr>
       <tr><td>Tamper-evident history</td><td class="yes">hash-chained journal</td><td class="no">no</td><td class="no">no</td><td class="no">no</td></tr>

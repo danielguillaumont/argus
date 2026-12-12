@@ -26,7 +26,7 @@ gh attestation verify argus.pyz -R danielguillaumont/argus
 Or rebuild it yourself and compare. The build is reproducible ([ADR 0005](adr/0005-reproducible-pyz.md)):
 
 ```bash
-git clone https://github.com/danielguillaumont/argus && cd argus && git checkout v1.2.0
+git clone https://github.com/danielguillaumont/argus && cd argus && git checkout v1.3.0
 python3 tools/build_pyz.py   # prints the SHA-256: the same line as in SHA256SUMS
 ```
 

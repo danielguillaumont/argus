@@ -26,7 +26,7 @@ It needs no key and writes nothing inside the tree it hunts.
 
 | Signal | Severity | ATT&CK |
 |---|---|---|
-| A package file (dpkg, rpm, a pip `RECORD`, a git checkout) that no longer matches its manifest | critical (git: high) | T1554 |
+| A package file (dpkg, rpm, apk, a pip `RECORD`, a git checkout) that no longer matches its manifest | critical (git: high) | T1554 |
 | A dpkg manifest (`info/<pkg>.md5sums`) whose inode changed after the package's `.list` | high | T1554, T1070 |
 | A file of that package that changed after install and matches the rewritten manifest | critical | T1554 |
 | setuid or setgid file that no package installed | critical | T1548.001 |
@@ -69,7 +69,8 @@ It needs no key and writes nothing inside the tree it hunts.
 ## Limits, stated plainly
 
 - **On a live box, root can rewrite the package database.** The ctime check catches a
-  rewritten `md5sums`, because userspace can't set ctime. An attacker who knows argus can refresh
+  rewritten `md5sums`, because userspace can't set ctime. apk keeps every package in one file that
+  every `apk` run rewrites, so on Alpine hunt has no such check; a baseline (`argus init`) has one. An attacker who knows argus can refresh
   every file of a package's dpkg entry, though. The answer is to hunt an image from a clean host,
   not more cleverness on the suspect one.
 - **A kernel rootkit can hide files from every userspace tool,** argus included. Same answer:
@@ -93,6 +94,19 @@ It needs no key and writes nothing inside the tree it hunts.
   reads the image's own package database, never the host's. Pass `--sysroot` when hunting a
   subdirectory of an image.
 - **Nothing runs from the image.** For rpm images argus calls the *host's* `rpm --root`.
+
+## Alpine
+
+Alpine's packages are checked against `lib/apk/db/installed`, which argus reads directly.
+- **Links are checked too:** apk records where each package symlink points. So does busybox, for
+  its 300 applet links (`/bin/ps -> /bin/busybox`). A link redirected to an attacker's copy is
+  critical.
+- **Alpine's own persistence places count:** `/etc/periodic/*` (busybox crond) and
+  `/etc/local.d/*` (OpenRC boot scripts) are checked like cron and systemd.
+- **The uid-0 check runs on `/etc/passwd` even though Alpine ships it in a package.**
+- **musl has no `ld.so.preload`.** argus still flags one, since it shows intent.
+
+A clean `alpine` or `nginx:alpine` has nothing above low. The benchmark below has an Alpine run.
 
 ## Hunting a running container
 
@@ -152,4 +166,5 @@ in `bench/hunt.py`.
 The container benchmark (`bench/container.py`) runs the official nginx image. It serves pages,
 edits and reloads the config, deploys a site with `docker cp` and installs `procps` with apt.
 Then it plants 9 inert attacks and compares `docker diff` with `argus hunt --container`. Results
-are in `bench/results/container.json`; CI reruns it on main and nightly.
+are in `bench/results/container.json`; CI reruns it on main and nightly. `--flavor alpine` runs the
+same on `nginx:1.27-alpine` with Alpine's own plants (`bench/results/container-alpine.json`).

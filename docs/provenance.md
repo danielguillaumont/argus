@@ -28,6 +28,19 @@ matches `usr/bin/x`. No subprocess is involved, so it works on an offline image.
 (SHA-256 on current distros), config flag, and owning package. It runs only if `rpm` and an rpm
 database exist.
 
+**apk** (Alpine) is read straight from `lib/apk/db/installed`, with no subprocess:
+- **Checksums:** each file's `Z` checksum is `Q1` + base64 SHA-1 (`Q2`, SHA-256, is accepted too).
+  For a symlink, apk records the checksum of its target path, so a package link pointed somewhere
+  else is `contradicted`. dpkg and rpm can't check links.
+- **busybox applet links:** the links like `/bin/ls -> /bin/busybox` are made by busybox's install
+  script, so they aren't in the database. argus counts the paths listed in
+  `/etc/busybox-paths.d/busybox` as busybox's, provided a package shipped that list, and each must
+  still point at `/bin/busybox`.
+- **Config files:** apk has no conffile list; it protects `/etc` as a whole. So `etc/` counts as
+  config, except `etc/init.d` (OpenRC scripts) and `etc/apk`.
+- **Forged entries:** the baseline seals a hash of each package's database stanza. A checksum
+  rewritten without a version bump is `forged`.
+
 **pip** reads every `*.dist-info/RECORD` under a `site-packages` or `dist-packages` directory
 that holds a changed file. A `.pth` file that no RECORD vouches for is `high` (T1546), because
 Python executes `.pth` lines at every interpreter start.

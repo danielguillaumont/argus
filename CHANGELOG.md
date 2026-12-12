@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.3.0
+
+**Alpine.** Many containers are Alpine, and argus could vouch for no package file there.
+
+- **apk provenance:** `scan`, `watch` and `hunt` read Alpine's `lib/apk/db/installed`
+  directly, with no subprocess, so a mounted image or a container's root works too.
+  - A modified package file is critical (`hunt`) or `contradicted` (`scan`).
+  - **Symlinks are checked as well:** apk records where each package link points, so a link
+    redirected to an attacker's copy is critical. dpkg and rpm can't check links.
+  - **busybox's 300 applet links** (`/bin/ps -> /bin/busybox`) count as busybox's, from the list it
+    writes in `/etc/busybox-paths.d/`. Each must still point at busybox.
+  - `/etc` is config, as apk protects it. A baseline seals each package's database stanza, so a
+    checksum rewritten without a version bump is `forged`.
+- **Alpine persistence:** `/etc/periodic/*` (busybox crond) and `/etc/local.d/*` (OpenRC) are path
+  rules now.
+- **Fix:** the uid-0 check on `/etc/passwd` now runs when a package owns the file; Alpine ships
+  it in one.
+- **Measured:**
+  - A clean `alpine` or `nginx:alpine` hunt has nothing above low.
+  - On a running `nginx:1.27-alpine`, after a config reload, a `docker cp` deploy and an
+    `apk add`, `argus hunt --container` puts all 10 Alpine plants at high or worse, with 0 other
+    highs. `docker diff` lists 72 unranked lines and misses the deleted binary.
+  - CI runs the unit suite on Alpine (musl, busybox), a real-apk end-to-end test on every PR, and
+    the Alpine benchmark on main and nightly.
+
 ## 1.2.0
 
 **Containers.** A running container's image is a baseline nobody had to seal.

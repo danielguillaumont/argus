@@ -47,7 +47,7 @@ service: fim`):
 | rule | fires on | level |
 | --- | --- | --- |
 | `argus_critical_drift` | any critical finding | critical |
-| `argus_package_file_contradicted` | a dpkg/rpm/pip file that no longer matches its package, or a forged manifest (T1554) | critical |
+| `argus_package_file_contradicted` | a dpkg/rpm/apk/pip file that no longer matches its package, or a forged manifest (T1554) | critical |
 | `argus_baseline_tampered` | the baseline, its signature or the journal failed verification | critical |
 | `argus_backdated_new_file` | a new file with a pre-baseline mtime (T1070.006); bulk archive extracts are already excluded | high |
 | `argus_web_shell` | a web shell signature in a new or changed file (T1505.003) | critical |
