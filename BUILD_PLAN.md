@@ -335,9 +335,75 @@ argus is stdlib-only, so it can be one file a responder copies onto a suspect bo
   and `docs/progress.md`.
 
 ### Not now
-Container drift against image layers, WordPress core/plugin checksums (needs network), verifying
-against cached `.deb` files (Ubuntu's `data.tar.zst` needs zstd, which joins the stdlib only in
-3.14), and a fleet dashboard. Each stays a candidate for a later plan.
+WordPress core/plugin checksums (needs network), verifying against cached `.deb` files (Ubuntu's
+`data.tar.zst` needs zstd, which joins the stdlib only in 3.14), and a fleet dashboard. Each stays
+a candidate for a later plan. Container drift became Phase 10 (section 3c).
+
+## 3c. Containers: `argus hunt --container` (planned 2026-12-12)
+
+### Why
+Web apps that get compromised increasingly run in containers. The responder's question is
+"what changed in this container since it started from its image?". Today's answers:
+- **`docker diff`:** lists every added, changed and deleted path, unranked, with no contents.
+  Logs, caches and pid files sit next to a dropped web shell.
+- **Runtime sensors (Falco, Tetragon):** good, but only if they were installed before the attack.
+  That's the same "no baseline" problem argus hunt already solves for hosts.
+- **Image scanners (Trivy, Grype):** look at the image's CVEs, not at what changed in a running
+  container.
+
+The image is a free baseline that nobody sealed: its layers are what shipped. argus already ranks
+files without a baseline, so the container case is the hunt with a much smaller, sharper question.
+
+### Phase 10: `argus hunt --container`
+- **The drift:** `argus hunt --container NAME` asks the engine (Docker or Podman, through its CLI)
+  for two things, read-only:
+  - `inspect`: the container's PID, start time and image
+  - `diff`: the paths added (A), changed (C) or deleted (D) since the container started
+- **Read it from the outside:** the added and changed files are read through `/proc/<pid>/root`,
+  the container's own view of its filesystem, with the *image's* package database. Nothing runs
+  inside the container: argus never calls `exec`, `cp` or `export`, and never writes there.
+- **Every drift path is inside the window.** The incident window defaults to the container's start
+  time, so unowned persistence there rises to `high`, as `--since` does on a host. Package files
+  that changed in a container are `critical`, because images are rebuilt, not patched in place.
+- **Deletions:** a deleted file that the image's packages ship is `medium`. A deleted log or shell
+  history is `high` (T1070.002/.003).
+- **Processes:** only the container's processes (same PID namespace). Their executables resolve
+  inside the container: running from a deleted file, from memory, or from a writable or hidden
+  directory.
+- **`--image-too`:** also hunts the unchanged image files, to catch an image that was poisoned
+  before it ran. Off by default: that answers a different question and is slower.
+- **No root, or Docker Desktop:** `/proc/<pid>/root` needs root on a Linux host. Otherwise argus
+  exits 3 with the one-line alternative: hunt from a helper container that shares the target's PID
+  namespace, as the Phase 8 offline benchmark does.
+
+**Benchmark (`bench/container.py`, CI on main, nightly and on demand):**
+- **The box:** the official `nginx` image (Debian-based), running.
+- **Normal life:** requests served, a config edit and reload, a site deployed with `docker cp`,
+  and temp and cache files written.
+- **Inert plants:**
+  - a web shell in the docroot
+  - a modified package binary with its mtime restored
+  - `ld.so.preload` pointing at a library no package installed
+  - a root `authorized_keys`
+  - an extra uid-0 account
+  - a setuid copy of `true` in `/var/tmp`
+  - a copy of `sleep` *running* from a hidden directory in `/tmp`
+  - a copy of `sleep` running from `/dev/shm`, then deleted
+- **The comparison:** `docker diff` and `argus hunt --container` on the same container, recording
+  lines, ranks, high-or-worse noise and time.
+
+**AC:**
+- [ ] Every planted file and process is `high` or worse. High-or-worse false positives on the
+  churned container are published and at most 2.
+- [ ] argus never runs anything inside the container or writes to it. A test asserts the exact
+  engine commands it runs (`inspect` and `diff` only), and the benchmark checks `docker diff` is
+  the same before and after the hunt.
+- [ ] Unit tests use a fake engine and a fake `/proc`, with no Docker needed. The real run is in
+  CI on a Linux host.
+- [ ] Results go to `bench/results/container.json`, and the README and site numbers carry
+  `data-bench` and are checked.
+- [ ] Docs: a "Containers" section in `docs/hunt.md` (method, the helper-container recipe,
+  limits) and a README line. Release v1.2.0.
 
 ---
 
