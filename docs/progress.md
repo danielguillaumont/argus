@@ -18,3 +18,4 @@
 ## After 1.0
 
 - 2026-11-30: the AIDE head-to-head moved off PRs to main, nightly and on demand; the corpus still gates every PR ([ADR 0003](adr/0003-headtohead-off-prs.md)). The bench job has a 60-minute timeout (#21).
+- 2026-12-12: v1.2.0 ([release run](https://github.com/danielguillaumont/argus/actions/runs/48930477384)) and v1.3.0 ([release run](https://github.com/danielguillaumont/argus/actions/runs/48936075838)) published to GitHub and PyPI. For both, the downloaded assets pass `sha256sum -c` and `gh attestation verify` (signed by `release.yml` at the tag), a local rebuild matches the published `argus.pyz`, and `pip install argus-fim` works in a fresh container. 1.3.0 was also checked on `python:3.12-alpine` (pip) and `alpine:3.21` (the pyz): `argus hunt /` exits 0 there. The first `bench-container` run on main gave 9/9 at high or worse with 0 other highs.
