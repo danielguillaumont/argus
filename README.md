@@ -313,7 +313,7 @@ Hunted again from outside, through the box's root (the code path of a mounted di
 | how | command |
 | --- | --- |
 | one file, nothing installed | `curl -LO https://github.com/danielguillaumont/argus/releases/latest/download/argus.pyz` then `python3 argus.pyz --help` |
-| pip | `pip install git+https://github.com/danielguillaumont/argus` (PyPI as `argus-fim` once publishing is on: [docs/release.md](docs/release.md)) |
+| pip | `pip install argus-fim` ([PyPI](https://pypi.org/project/argus-fim/)) |
 | from a checkout | `python -m argus --help` |
 
 Every `argus` command below works the same as `python3 argus.pyz`. To check a download before
