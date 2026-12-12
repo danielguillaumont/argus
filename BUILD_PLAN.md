@@ -211,6 +211,136 @@ YARA extra, Windows ADS detection, container image.
 
 ---
 
+## 3b. After 1.0: `argus hunt` (planned 2026-12-11)
+
+### Why
+Every FIM, argus 1.0 included, only helps if it was installed *before* the break-in, because it
+needs a known-good baseline. Most compromised servers never had one. The people who need an
+integrity tool most are the ones whose box already looks wrong, and today they get nothing from
+argus.
+
+**What responders do today** (researched 2026-12-11):
+- **Package checks:** they run `dpkg --verify`, `debsums` or `rpm -Va`, which print every
+  mismatch unranked, config edits included.
+- **Ownership checks:** they run `dpkg -S` / `rpm -qf` by hand on anything that looks odd.
+- **Process checks:** they check `/proc/*/exe` for processes running from deleted or unowned
+  binaries.
+
+Practitioner write-ups rank the same first tier (unowned setuid binaries, unowned systemd units,
+unowned binaries in system paths), but no open-source tool does the ranking. The tools that
+exist sit in one of three groups:
+- **Raw package verifiers** (debsums, `rpm -Va`): no ranking, no persistence checks.
+- **Baseline tools** (AIDE, Tripwire, rkhunter's file-properties test, Wazuh): useless without
+  a pre-incident snapshot.
+- **Signature scanners** (LOKI, THOR, chkrootkit): they find only what is already catalogued.
+
+**Pitch:** *No baseline? argus still finds it.* `argus hunt` turns that manual first hour into
+one command with a ranked, explained, ATT&CK-mapped answer. It reuses what 1.0 already has:
+provenance readers that work on a mounted image (`--sysroot`), triage signatures and path rules,
+timestamp rules, and every output format.
+
+### Phase 8: `argus hunt`, no baseline needed
+`argus hunt [ROOT] [--sysroot DIR] [--since DATE] [--format text|json|sarif|ecs|cef] [--report FILE]`
+walks ROOT once. It needs no key and no baseline, and writes nothing inside ROOT. Each file
+gets one verdict:
+
+| Signal | Severity | ATT&CK |
+|---|---|---|
+| Package-owned file (dpkg, rpm, pip RECORD) whose content no longer matches its manifest | critical | T1554 |
+| dpkg manifest (`info/*.md5sums`) whose ctime is later than the package's own `.list`: rewritten after install, maybe to hide a trojan | high | T1554, T1070 |
+| setuid/setgid file that no package owns | critical | T1548.001 |
+| Unowned executable or library in a system path (`/usr/bin`, `/usr/sbin`, `/usr/lib*`, `/bin`, `/sbin`, `/lib*`) | high | T1036.005 |
+| Unowned persistence file: systemd unit or timer, cron entry, `ld.so.preload`, PAM config, sudoers, `rc.local`, shell profile | triage's path-rule severity | per rule |
+| Package conffile edited since install | low, raised by content signatures (for example `pam_permit` in `pam.d`) | per signature |
+| Content signature (web shell, reverse shell, miner) in any readable file outside package-owned paths | the signature's severity | per signature |
+| mtime earlier than ctime by more than the slack, on an unowned file in a system or persistence path | high; low inside a burst of 20+ (an unpacked archive) | T1070.006 |
+| `systemctl enable` link to a unit a package ships | info (explained) | |
+| **Live only** (`ROOT` is `/` on Linux): a process whose `/proc/<pid>/exe` is deleted or unowned | critical when deleted, high when unowned | T1070.004, T1036 |
+
+- **Ranking:** findings sort most severe first, and the text output ends with a timeline of the
+  newest ctimes in system and persistence paths. `--since` keeps only files whose ctime is
+  later than DATE.
+- **Exit codes:** 0 = nothing at medium or above, 1 = medium, 2 = high or critical,
+  3 = error.
+- **Expected noise is explained, not shown:**
+  - **Package tooling:** files that package tools generate (`/etc/alternatives`,
+    `ld.so.cache`, `__pycache__`, icon and mime caches, `initramfs`, the dpkg and rpm databases)
+    are explained by name.
+  - **Local software:** `/usr/local` and `/opt` are reported as low ("not package-managed"),
+    not high.
+- **Offline images:**
+  - **Mode:** `--sysroot /mnt/image` reads the image's own package database.
+  - **Execution:** it never executes anything from the image. rpm uses the *host* `rpm --root`.
+  - **Mounting:** the docs say to mount read-only with `noatime`.
+- **Limits, documented in `docs/hunt.md`:**
+  - **Live boxes:** on a live box, root can rewrite the package database. The ctime check and
+    the offline-image mode are the answers, not claims of certainty.
+  - **Kernel rootkits:** a kernel rootkit can hide files from every userspace tool. Hunting an
+    image from a clean host is the fix.
+- **Benchmark (`bench/hunt.py`)**, run in a throwaway `ubuntu:24.04` container:
+  - **Churn:** install nginx and php, edit configs, add a site.
+  - **Plants:** inert attacks that need no baseline to find:
+    - a modified package binary with its mtime restored
+    - an unowned `.so` plus `ld.so.preload`
+    - a web shell in uploads
+    - a root `authorized_keys`
+    - a setuid shell copy in `/var/tmp`
+    - an unowned systemd unit plus its enable link
+    - a backdated cron file
+    - `pam_permit` in `common-auth`
+    - a rewritten `md5sums` that hides the modified binary
+  - **Comparison:** run `debsums -s`, `dpkg --verify` and `argus hunt` on the same tree, and
+    record for each tool the attacks found, where each lands, total lines, high-or-worse noise,
+    and wall time.
+  - **Where it runs:** CI runs it on main, nightly and on demand, like the AIDE head-to-head
+    (ADR 0003). The corpus-style subset runs on every PR.
+- **Offline test:** `docker export` the planted container, extract it, and hunt it with
+  `--sysroot` from the runner. It must find the same attacks.
+
+**AC:**
+- [ ] **Recall:** every planted attack is high or worse in `argus hunt`, live and offline.
+- [ ] **Noise:** high-or-worse false positives on the stock-plus-churn container are published
+  and at most 3.
+- [ ] **Results:** results are in `bench/results/hunt.json`. The README and site numbers carry
+  `data-bench` and are checked by `tests/test_bench.py`.
+- [ ] **Comparison:** the debsums and `dpkg --verify` columns are measured, not described.
+- [ ] **Safety:** `argus hunt` never writes inside ROOT. A test asserts that the tree's
+  mtimes, ctimes and file list are unchanged.
+- [ ] **Coverage:** every new technique appears in the ATT&CK doc and the coverage grid.
+- [ ] **Docs:** `docs/hunt.md` covers method and limits, the README gains a hunt section, and
+  the site gains a "No baseline?" section.
+
+### Phase 9: Ship it as a drop-in tool
+argus is stdlib-only, so it can be one file a responder copies onto a suspect box:
+`curl -LO …/argus.pyz && python3 argus.pyz hunt /`.
+
+- **Single file:** `argus.pyz` is built with `python -m zipapp` in a release workflow. It runs
+  on Python 3.10+ with nothing installed.
+- **Supply chain:** the release workflow also publishes `SHA256SUMS`, plus a GitHub artifact
+  attestation (`actions/attest-build-provenance`) that anyone can check with
+  `gh attestation verify argus.pyz -R danielguillaumont/argus`.
+- **PyPI:** publish as `argus-fim` through trusted publishing (OIDC, no token in the repo). The
+  owner must add the trusted publisher on pypi.org once. Until then the step is skipped, with
+  the reason stated.
+- **GitHub Action:** `action.yml` gains `mode: hunt`. The Marketplace listing is an owner action
+  on the release page.
+- **Release:** v1.1.0, with the README install box leading with the one-file download.
+
+**AC:**
+- [ ] **Single file runs clean:** a CI job downloads the built `argus.pyz` into a fresh
+  `ubuntu:24.04` container with only `python3`, and runs `hunt` and `demo` from it.
+- [ ] **Provenance checks:** `gh attestation verify` passes on the release asset, and
+  `SHA256SUMS` matches.
+- [ ] **PyPI:** `pip install argus-fim` works from PyPI, or is skipped with the reason in the PR
+  and `docs/progress.md`.
+
+### Not now
+Container drift against image layers, WordPress core/plugin checksums (needs network), verifying
+against cached `.deb` files (Ubuntu's `data.tar.zst` needs zstd, which joins the stdlib only in
+3.14), and a fleet dashboard. Each stays a candidate for a later plan.
+
+---
+
 ## 4. Safety rules
 - Attack fixtures are **inert**: short strings that match a signature but don't function
   (no listener, no real C2, unroutable documentation IPs like `198.51.100.0/24`).
