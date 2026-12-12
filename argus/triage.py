@@ -180,6 +180,9 @@ PATH_RULES: tuple[PathRule, ...] = (
     PathRule("systemd service", "high", ("T1543.002",), globs=("*.service", "*systemd/system/*", "*systemd/user/*")),
     PathRule("cron job", "high", ("T1053.003",), frozenset({"crontab"}), ("*cron*/*",)),
     PathRule("rc startup script", "high", ("T1037.004",), frozenset({"rc.local", "rc.common"})),
+    # Alpine: busybox crond runs everything in /etc/periodic/<interval>/; OpenRC runs /etc/local.d/*.start at boot.
+    PathRule("periodic job (busybox crond)", "high", ("T1053.003",), globs=("*etc/periodic/*",)),
+    PathRule("OpenRC local start script", "high", ("T1037.004",), globs=("*etc/local.d/*",)),
     PathRule(
         "shell startup file",
         "high",

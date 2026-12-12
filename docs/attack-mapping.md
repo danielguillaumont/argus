@@ -38,6 +38,8 @@ ATT&CK version 16. Import [`attack-coverage.json`](attack-coverage.json) into th
 | systemd service: `*.service`, `*systemd/system/*`, `*systemd/user/*` | high | [T1543.002](https://attack.mitre.org/techniques/T1543/002/) Create or Modify System Process: Systemd Service |
 | cron job: `crontab`, `*cron*/*` | high | [T1053.003](https://attack.mitre.org/techniques/T1053/003/) Scheduled Task/Job: Cron |
 | rc startup script: `rc.common`, `rc.local` | high | [T1037.004](https://attack.mitre.org/techniques/T1037/004/) Boot or Logon Initialization Scripts: RC Scripts |
+| periodic job (busybox crond): `*etc/periodic/*` | high | [T1053.003](https://attack.mitre.org/techniques/T1053/003/) Scheduled Task/Job: Cron |
+| OpenRC local start script: `*etc/local.d/*` | high | [T1037.004](https://attack.mitre.org/techniques/T1037/004/) Boot or Logon Initialization Scripts: RC Scripts |
 | shell startup file: `.bash_login`, `.bash_profile`, `.bashrc`, `.profile`, `.zprofile`, `.zshenv`, `.zshrc`, `bash.bashrc`, `*profile.d/*` | high | [T1546.004](https://attack.mitre.org/techniques/T1546/004/) Event Triggered Execution: Unix Shell Configuration Modification |
 | macOS launch agent: `*LaunchAgents/*` | high | [T1543.001](https://attack.mitre.org/techniques/T1543/001/) Create or Modify System Process: Launch Agent |
 | macOS launch daemon: `*LaunchDaemons/*` | high | [T1543.004](https://attack.mitre.org/techniques/T1543/004/) Create or Modify System Process: Launch Daemon |

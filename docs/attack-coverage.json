@@ -43,7 +43,7 @@
     {
       "techniqueID": "T1037.004",
       "tactic": "persistence",
-      "score": 1,
+      "score": 2,
       "comment": "Boot or Logon Initialization Scripts: RC Scripts",
       "enabled": true,
       "showSubtechniques": true
@@ -51,7 +51,7 @@
     {
       "techniqueID": "T1037.004",
       "tactic": "privilege-escalation",
-      "score": 1,
+      "score": 2,
       "comment": "Boot or Logon Initialization Scripts: RC Scripts",
       "enabled": true,
       "showSubtechniques": true
@@ -59,7 +59,7 @@
     {
       "techniqueID": "T1053.003",
       "tactic": "execution",
-      "score": 1,
+      "score": 2,
       "comment": "Scheduled Task/Job: Cron",
       "enabled": true,
       "showSubtechniques": true
@@ -67,7 +67,7 @@
     {
       "techniqueID": "T1053.003",
       "tactic": "persistence",
-      "score": 1,
+      "score": 2,
       "comment": "Scheduled Task/Job: Cron",
       "enabled": true,
       "showSubtechniques": true
@@ -75,7 +75,7 @@
     {
       "techniqueID": "T1053.003",
       "tactic": "privilege-escalation",
-      "score": 1,
+      "score": 2,
       "comment": "Scheduled Task/Job: Cron",
       "enabled": true,
       "showSubtechniques": true

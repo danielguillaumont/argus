@@ -878,7 +878,7 @@ def build_parser() -> argparse.ArgumentParser:
             )
             sp.add_argument("--no-journal", action="store_true", help="don't record this run in the journal")
             sp.add_argument(
-                "--no-provenance", action="store_true", help="don't ask dpkg, rpm, pip or git why files changed"
+                "--no-provenance", action="store_true", help="don't ask dpkg, rpm, apk, pip or git why files changed"
             )
             sp.add_argument("--sysroot", metavar="DIR", help="system root whose package database to read (default: /)")
 

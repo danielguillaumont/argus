@@ -3,7 +3,7 @@
 Every other mode compares the tree with a sealed baseline. ``hunt`` has none, so it asks what
 the box itself can still vouch for:
 
-* **the package managers.** A file dpkg, rpm or a pip ``RECORD`` owns must match its manifest.
+* **the package managers.** A file dpkg, rpm, apk or a pip ``RECORD`` owns must match its manifest.
   A dpkg manifest rewritten after its package was installed (its ctime is later than the
   package's ``.list``) can't vouch for anything, and every file of that package that changed
   after install becomes critical.
@@ -105,6 +105,8 @@ GENERATED = (
     "etc/systemd/system/*.wants/*",
     "var/lib/systemd/deb-systemd-helper-enabled/*",  # deb-systemd-helper's own bookkeeping; runs nothing
     "var/lib/systemd/deb-systemd-helper-masked/*",
+    "lib/apk/db/*",  # apk's own database, rewritten by every apk run
+    "etc/apk/world",  # the packages an admin asked for, written by apk add
     "etc/rc?.d/*",
     "var/log/*",
     "var/backups/*",
@@ -230,6 +232,8 @@ def _digests(full: Path, algos: set[str], size: int) -> tuple[dict[str, str], by
         hashers["md5"] = hashlib.md5(usedforsecurity=False)
     if "sha256" in algos:
         hashers["sha256"] = hashlib.sha256()
+    if "sha1" in algos:
+        hashers["sha1"] = hashlib.sha1(usedforsecurity=False)
     if "gitblob" in algos:
         hashers["gitblob"] = hashlib.sha1(b"blob %d\0" % size, usedforsecurity=False)
     head = b""
@@ -246,6 +250,8 @@ def _digests(full: Path, algos: set[str], size: int) -> tuple[dict[str, str], by
 def _matches(entry: Entry, digests: dict[str, str], full: Path) -> bool | None:
     if entry.algo == "md5":
         return digests["md5"] == entry.digest
+    if entry.algo == "sha1":
+        return digests["sha1"] == entry.digest
     if entry.algo == "sha256":
         return digests["sha256"] == entry.digest
     if entry.algo == "sha256-b64":
@@ -259,7 +265,7 @@ def _matches(entry: Entry, digests: dict[str, str], full: Path) -> bool | None:
     return None
 
 
-_NEED = {"md5": "md5", "sha256": "sha256", "sha256-b64": "sha256", "gitblob": "gitblob"}
+_NEED = {"md5": "md5", "sha1": "sha1", "sha256": "sha256", "sha256-b64": "sha256", "gitblob": "gitblob"}
 
 
 class Hunter:
@@ -441,11 +447,30 @@ class Hunter:
         return f, st.st_ctime_ns, "owned"
 
     def _symlink(self, rel: str, full: Path, sp: str) -> Finding | None:
-        if self.prov.lookup(rel) is not None or any(fnmatchcase(sp, g) for g in GENERATED):
+        entry = self.prov.lookup(rel)
+        if any(fnmatchcase(sp, g) for g in GENERATED):
             return None
         try:
             target = os.readlink(full)
         except OSError:
+            return None
+        if entry is not None:
+            # apk records each symlink's target (its checksum); dpkg and rpm don't, so their links pass.
+            if entry.source == "apk" and entry.algo in ("sha1", "sha256"):
+                raw = target.encode("utf-8", "surrogateescape")
+                if hashlib.new(entry.algo, raw, usedforsecurity=False).hexdigest() != entry.digest:
+                    f = Finding(
+                        "tampered",
+                        rel,
+                        "info",
+                        provenance={"verdict": "contradicted", "source": "apk", "owner": entry.owner},
+                    )
+                    f.bump(
+                        "critical",
+                        f"package symlink now points at {target}, not where {entry.owner} put it",
+                        ("T1554",),
+                    )
+                    return f
             return None
         if _under(sp, SYSTEM_DIRS) and _RISKY_PATH.search(target.encode("utf-8", "surrogateescape")):
             f = Finding("unowned", rel, "info")
@@ -514,16 +539,7 @@ class Hunter:
     def _persistence(self, f: Finding, sp: str, head: bytes) -> bool:
         """Unowned persistence and auth files. True if one of triage's path rules applies."""
         name = PurePosixPath(sp).name
-        if name == "passwd" and sp.endswith("etc/passwd"):
-            extra = [
-                ln.split(b":", 1)[0].decode("utf-8", "replace")
-                for ln in head.splitlines()
-                if ln.count(b":") >= 3 and ln.split(b":")[2] == b"0" and not ln.startswith((b"root:", b"#"))
-            ]
-            if extra:
-                f.bump("critical", f"extra uid-0 account: {', '.join(extra)}", ("T1136.001",))
-            return False
-        if name in _ACCOUNT_DBS:
+        if name in _ACCOUNT_DBS:  # the uid-0 check in _content covers passwd
             return False
         for rule in PATH_RULES:
             if not rule.matches(sp, name):
@@ -578,6 +594,15 @@ class Hunter:
     def _content(self, f: Finding, head: bytes, sp: str) -> None:
         if not head or is_log(sp) or is_history(sp) or sp.endswith(".pyc"):
             return
+        if sp.endswith("etc/passwd"):
+            # Owned or not: Alpine ships /etc/passwd in a package, Debian writes it at install.
+            extra = [
+                ln.split(b":", 1)[0].decode("utf-8", "replace")
+                for ln in head.splitlines()
+                if ln.count(b":") >= 3 and ln.split(b":")[2] == b"0" and not ln.startswith((b"root:", b"#"))
+            ]
+            if extra:
+                f.bump("critical", f"extra uid-0 account: {', '.join(extra)}", ("T1136.001",))
         for sig in SIGNATURES:
             if sig.pattern.search(head):
                 f.bump(sig.severity, f"content matches: {sig.label}", sig.techniques)
