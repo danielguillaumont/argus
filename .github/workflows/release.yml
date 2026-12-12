@@ -1,0 +1,140 @@
+# A pushed tag vX.Y.Z becomes a release: argus.pyz (one file, reproducible: ADR 0005), the wheel and
+# sdist, SHA256SUMS, and a signed build-provenance attestation for each. Nothing is published until the
+# one-file build has run in a bare container. PyPI is opt-in: see docs/release.md.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write      # sign the attestation with this workflow's identity
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: the tag matches argus.__version__
+        run: |
+          version=$(python -c "import argus; print(argus.__version__)")
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::tag $GITHUB_REF_NAME but argus.__version__ is $version"; exit 1; }
+      - name: build argus.pyz, wheel and sdist
+        run: |
+          python tools/build_pyz.py dist/argus.pyz
+          python -m pip install --quiet build
+          python -m build --outdir dist
+          cd dist && sha256sum -- argus.pyz *.whl *.tar.gz > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/argus.pyz
+            dist/*.whl
+            dist/*.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: checksums match
+        run: cd dist && sha256sum -c SHA256SUMS
+      - name: argus.pyz in a bare ubuntu:24.04 with only python3
+        run: sh tools/pyz-smoke.sh dist/argus.pyz
+
+  github-release:
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: release notes from CHANGELOG.md
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v v="## $version" '$0 == v {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "::error::CHANGELOG.md has no '## $version' section"; exit 1; }
+          cat >> notes.md <<'EOF'
+
+          ### Check the download
+          ```
+          sha256sum -c SHA256SUMS --ignore-missing
+          gh attestation verify argus.pyz -R danielguillaumont/argus
+          ```
+          EOF
+      - name: publish the release (a re-run replaces the assets; the build is reproducible)
+        run: |
+          assets=(dist/argus.pyz dist/*.whl dist/*.tar.gz dist/SHA256SUMS)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
+              --title "argus ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
+          fi
+      - name: what was published verifies
+        run: |
+          mkdir check && cd check
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
+          sha256sum -c SHA256SUMS
+          gh attestation verify argus.pyz --repo "$GITHUB_REPOSITORY"
+
+  # Trusted publishing (OIDC): no token is stored. It needs a one-time setup on pypi.org by the owner
+  # (docs/release.md); until the repository variable PYPI_PUBLISH is "true" this job is skipped and
+  # pypi-skipped says why.
+  pypi:
+    needs: smoke
+    if: vars.PYPI_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/argus-fim/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: only the wheel and sdist go to PyPI
+        run: mkdir pkg && mv dist/*.whl dist/*.tar.gz pkg/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: pkg/
+
+  pypi-skipped:
+    needs: smoke
+    if: vars.PYPI_PUBLISH != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: >
+          echo "::notice::PyPI publishing skipped: the trusted publisher isn't set up yet.
+          Add it on pypi.org, then set the repository variable PYPI_PUBLISH=true (docs/release.md)."

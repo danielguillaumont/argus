@@ -66,6 +66,36 @@ jobs:
       - name: action wrote its outputs
         shell: bash
         run: test -s argus.sarif && test -s argus-report.html && python -c "import json;assert json.load(open('argus.sarif'))['version']=='2.1.0'"
+      - uses: ./
+        id: hunt
+        with:
+          mode: hunt
+          path: argus
+          fail-on: high
+          report: hunt-report.html
+          sarif: hunt.sarif
+      - name: hunt mode needs no key, and a clean checkout has nothing high
+        shell: bash
+        env:
+          WORST: ${{ steps.hunt.outputs.worst }}
+        run: |
+          test -s hunt.sarif && test -s hunt-report.html
+          grep -q "Argus Hunt Report" hunt-report.html
+          case "$WORST" in high|critical) echo "unexpected worst: $WORST"; exit 1 ;; esac
+
+  # The one-file build, as a responder would run it: a bare ubuntu:24.04 with nothing but python3.
+  pyz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: build argus.pyz twice; the bytes must match (ADR 0005)
+        run: |
+          python3 tools/build_pyz.py dist/argus.pyz
+          python3 tools/build_pyz.py dist/again.pyz
+          cmp dist/argus.pyz dist/again.pyz
+      - name: --version, demo and hunt from the one file
+        run: sh tools/pyz-smoke.sh dist/argus.pyz
 
   # Real package databases, in throwaway environments only: these tamper with system files.
   system-dpkg:
