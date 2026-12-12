@@ -1,5 +1,6 @@
 {
   "image": "nginx:1.27",
+  "flavor": "debian",
   "plants": [
     {
       "name": "web shell disguised as an upload",
@@ -43,20 +44,20 @@
     "lines": 160,
     "listed": 8,
     "ranks": [
-      110,
-      122,
-      3,
-      11,
-      22,
-      85,
+      143,
+      92,
+      20,
+      8,
+      36,
+      23,
       null,
-      149,
-      12
+      124,
+      4
     ],
-    "s": 0.34
+    "s": 0.53
   },
   "argus": {
-    "version": "1.2.0",
+    "version": "1.3.0",
     "findings": 13,
     "high_or_worse": 10,
     "found": 9,
@@ -86,17 +87,17 @@
     "false_high_count": 0,
     "drift": {
       "name": "argus-bench-web",
-      "id": "aeb8ba405d28",
+      "id": "b8e58806a26c",
       "image": "nginx:1.27",
       "engine": "docker",
-      "pid": 247175,
-      "started": "2026-12-12T04:18:29Z",
+      "pid": 354459,
+      "started": "2026-12-12T05:09:54Z",
       "added": 111,
       "changed": 49,
       "deleted": 0,
       "scope": "drift"
     },
-    "s": 6.6
+    "s": 9.3
   },
   "container_untouched": true,
   "diff_changed_during_hunt": []

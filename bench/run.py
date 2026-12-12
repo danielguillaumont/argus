@@ -328,6 +328,25 @@ def render(results: dict) -> str:
             f"| where they land | {ranks(dd['ranks'])} | {ranks(a['ranks'])} |",
             f"| container changed by the check | no | {'no' if co['container_untouched'] else 'YES'} |",
         ]
+    ca = results.get("container_alpine")
+    if ca:
+        a, dd, n = ca["argus"], ca["docker_diff"], ca["n"]
+        lines += [
+            "",
+            f"**The same on Alpine** (`{ca['image']}`: apk, musl, busybox), with `procps` installed by apk and "
+            f"{n} plants: a web shell, busybox itself modified with its mtime restored, a busybox applet link "
+            "(`/bin/netstat`) pointed at a setuid copy in a hidden tmp directory, a root key, a uid-0 account, a "
+            "`/etc/periodic` job, an OpenRC `/etc/local.d` script, and programs running from a hidden directory and "
+            "from a deleted file.",
+            "",
+            "| | docker diff | argus hunt --container |",
+            "| --- | --- | --- |",
+            f"| lines or findings | {dd['lines']} | {a['findings']} |",
+            f"| attacks shown | {dd['listed']} / {n} listed, unranked | {a['found']} / {n} at `high` or worse |",
+            f"| other findings at `high` or worse | (no severities) | {a['false_high_count']} |",
+            f"| where they land | {ranks(dd['ranks'])} | {ranks(a['ranks'])} |",
+            f"| container changed by the check | no | {'no' if ca['container_untouched'] else 'YES'} |",
+        ]
     m = results["machine"]
     lines += [
         "",
@@ -345,10 +364,10 @@ def load_results() -> dict:
     h2h = RESULTS / "headtohead.json"
     if h2h.exists():
         out["headtohead"] = json.loads(h2h.read_text(encoding="utf-8"))
-    for name in ("hunt", "container"):
+    for name in ("hunt", "container", "container-alpine"):
         f = RESULTS / f"{name}.json"
         if f.exists():
-            out[name] = json.loads(f.read_text(encoding="utf-8"))
+            out[name.replace("-", "_")] = json.loads(f.read_text(encoding="utf-8"))
     return out
 
 

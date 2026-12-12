@@ -93,13 +93,15 @@ class TestPublishedNumbers(unittest.TestCase):
         self.assertLessEqual(len(h["argus_no_window"]["false_high"]), 3, h["argus_no_window"]["false_high"])
 
     def test_container_hunt_meets_its_bar(self):
-        """Phase 10: every plant high or worse, at most 2 other highs, and the container left as it was."""
-        c = self.saved.get("container")
-        if not c:
-            self.skipTest("bench/results/container.json not generated yet (bench/container.py, Linux and root)")
-        self.assertEqual(c["argus"]["found"], c["n"], c["argus"]["severities"])
-        self.assertLessEqual(c["argus"]["false_high_count"], 2, c["argus"]["false_high"])
-        self.assertTrue(c["container_untouched"], c["diff_changed_during_hunt"])
+        """Phases 10 and 11: every plant high or worse, at most 2 other highs, the container left as it was."""
+        for key in ("container", "container_alpine"):
+            c = self.saved.get(key)
+            if not c:
+                self.skipTest(f"bench/results/{key.replace('_', '-')}.json not generated yet (bench/container.py)")
+            with self.subTest(key):
+                self.assertEqual(c["argus"]["found"], c["n"], c["argus"]["severities"])
+                self.assertLessEqual(c["argus"]["false_high_count"], 2, c["argus"]["false_high"])
+                self.assertTrue(c["container_untouched"], c["diff_changed_during_hunt"])
 
     def test_share_card_draws_the_results(self):
         """The card's race is static, so its bar and pin positions are checked against the ranks too."""
