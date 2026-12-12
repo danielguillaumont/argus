@@ -110,6 +110,22 @@ class TestPackages(HuntFixture):
         self.assertNotIn("usr/bin/ls.distrib", found)
         self.assertEqual(found["usr/bin/ls"].severity, "critical")  # the wrapper doesn't match coreutils' ls
 
+    def test_a_replaced_default_web_page_is_a_deploy_not_a_trojan(self):
+        page = b"<h1>Welcome to nginx!</h1>\n"
+        self.install(
+            "nginx-common",
+            "1.24.0-2",
+            {"usr/share/nginx/html/index.html": page, "usr/share/nginx/html/x.php": b"<?php\n"},
+        )
+        self.put("usr/share/nginx/html/index.html", b"<!doctype html><title>shop</title>\n")
+        self.put("usr/share/nginx/html/x.php", b"<?php echo 1;\n")
+        found = self.found()
+        self.assertEqual(found["usr/share/nginx/html/index.html"].severity, "low")
+        self.assertEqual(found["usr/share/nginx/html/index.html"].kind, "edited")
+        self.assertEqual(found["usr/share/nginx/html/x.php"].severity, "critical")  # code, not content
+        self.put("usr/share/nginx/html/index.html", b"<?php system($_GET['c']); ?>\n")
+        self.assertEqual(self.found()["usr/share/nginx/html/index.html"].severity, "critical")  # signatures still run
+
     def test_a_tampered_wheel_file_and_a_new_pth(self):
         site = "usr/lib/python3/dist-packages"
         data = b"def get(url):\n    return url\n"

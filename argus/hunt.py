@@ -135,6 +135,8 @@ _CHUNK = 1 << 20
 _STUBS: dict[str, bytes] = {
     "usr/sbin/policy-rc.d": b"#!/bin/sh\nexit 101",  # Docker's Debian/Ubuntu images: don't start services
 }
+# Static web content: replacing a package's default page in a docroot is a deploy, not a trojan.
+_STATIC_WEB = re.compile(r"\.(html?|css|js|mjs|map|json|txt|xml|svg|png|jpe?g|gif|ico|webp|avif|woff2?|ttf)$", re.I)
 _SLACK_NS = 120 * 10**9
 _BURST_MIN = 20
 _BURST_NS = 60 * 10**9
@@ -161,6 +163,7 @@ class HuntResult:
     errors: list[tuple[str, str]] = field(default_factory=list)
     processes: str = "not checked"
     elapsed_s: float = 0.0
+    container: dict | None = None  # argus hunt --container: name, image, pid, started, drift counts
 
     def timeline(self, n: int = 10) -> list[tuple[int, Finding]]:
         """The most recent inode changes among the findings, newest first."""
@@ -181,6 +184,7 @@ class HuntResult:
             "worst": self.findings[0].severity if self.findings else None,
             "findings": [dict(f.to_json(), ctime=_iso(self.ctimes.get(f.path))) for f in self.findings],
             "unreadable": [{"path": p, "reason": r} for p, r in self.errors],
+            **({"container": self.container} if self.container else {}),
         }
 
 
@@ -413,6 +417,16 @@ class Hunter:
             f.bump("low", f"config file of {entry.owner}, edited since the package installed it")
             self._content(f, head, sp)
             return f, st.st_ctime_ns, "owned"
+        if _under(sp, WEB_DIRS) and _STATIC_WEB.search(sp) and not st.st_mode & 0o111:
+            f = Finding(
+                "edited",
+                rel,
+                "info",
+                provenance={"verdict": "replaced-web-content", "source": entry.source, "owner": entry.owner},
+            )
+            f.bump("low", f"web page {entry.owner} shipped as a default, replaced (a site deploy?)")
+            self._content(f, head, sp)
+            return f, st.st_ctime_ns, "owned"
         f = Finding(
             "tampered",
             rel,
@@ -570,11 +584,16 @@ class Hunter:
 
     # --- processes ---------------------------------------------------------
 
-    def processes(self, proc: Path = Path("/proc")) -> tuple[list[Finding], str]:
+    def processes(self, proc: Path = Path("/proc"), only: set[str] | None = None) -> tuple[list[Finding], str]:
+        """Processes running from deleted, memory-only, writable or hidden executables.
+
+        ``only`` limits the check to these PIDs (a container's); their ``exe`` links already resolve
+        inside the container, which is ``self.root``.
+        """
         found: list[Finding] = []
         seen = denied = 0
         for d in proc.iterdir() if proc.is_dir() else ():
-            if not d.name.isdigit():
+            if not d.name.isdigit() or (only is not None and d.name not in only):
                 continue
             try:
                 exe = os.readlink(d / "exe")
@@ -611,6 +630,23 @@ class Hunter:
                 found.append(f)
         note = f"{seen} checked" + (f", {denied} not readable (run as root to see them)" if denied else "")
         return found, note
+
+
+def _listed(root: Path, paths: Sequence[str], ignores: Sequence[str]) -> list[tuple[str, Path]]:
+    """The files and symlinks among ``paths``, minus ignored ones; directories are skipped."""
+    out = []
+    for rel in sorted(set(paths)):
+        rel = rel.strip("/")
+        if not rel or (is_ignored(rel, ignores) and not rel.startswith(_KEEP)):
+            continue
+        full = root / rel
+        try:
+            mode = full.lstat().st_mode
+        except OSError:
+            continue  # gone since the engine listed it
+        if stat.S_ISREG(mode) or stat.S_ISLNK(mode):
+            out.append((rel, full))
+    return out
 
 
 def _merged(path: str) -> str:
@@ -657,7 +693,12 @@ def hunt(
     ignores: Sequence[str] = HUNT_IGNORES,
     eyes: int = DEFAULT_EYES,
     live: bool | None = None,
+    paths: Sequence[str] | None = None,
+    proc: Path = Path("/proc"),
+    pids: set[str] | None = None,
 ) -> HuntResult:
+    """Hunt ``root``. ``paths`` limits it to those root-relative files (a container's drift) instead of
+    walking everything; ``pids`` limits the process check to those processes."""
     started = time.monotonic()
     h = Hunter(Path(root), Path(sysroot) if sysroot else None, since_ns, ignores, eyes, live)
     result = HuntResult(str(h.root), str(h.sysroot), sources=h.prov.summary())
@@ -669,7 +710,7 @@ def hunt(
         except OSError as exc:
             return rel, None, exc.strerror or str(exc)
 
-    files = list(_walk(h.root, h.ignores))
+    files = list(_walk(h.root, h.ignores)) if paths is None else _listed(h.root, paths, h.ignores)
     with ThreadPoolExecutor(max_workers=max(1, eyes)) as pool:
         for rel, out, err in pool.map(work, files):
             if out is None:
@@ -688,7 +729,7 @@ def hunt(
                 result.ctimes[finding.path] = ctime
     _backdated(result, h.dated)
     if h.live:
-        procs, result.processes = h.processes()
+        procs, result.processes = h.processes(proc, pids)
         result.findings += procs
     result.findings = [f for f in result.findings if f.severity != "info"]
     result.findings.sort(key=lambda f: (-f.rank, f.path))
