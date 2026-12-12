@@ -24,6 +24,7 @@ ATT&CK version 16. Import [`attack-coverage.json`](attack-coverage.json) into th
 | encoded PowerShell command | high | [T1059.001](https://attack.mitre.org/techniques/T1059/001/) Command and Scripting Interpreter: PowerShell, [T1027.010](https://attack.mitre.org/techniques/T1027/010/) Obfuscated Files or Information: Command Obfuscation |
 | pipes a download straight into a shell | high | [T1105](https://attack.mitre.org/techniques/T1105/) Ingress Tool Transfer, [T1059.004](https://attack.mitre.org/techniques/T1059/004/) Command and Scripting Interpreter: Unix Shell |
 | crypto-miner pool URL | high | [T1496](https://attack.mitre.org/techniques/T1496/) Resource Hijacking |
+| PAM lets anyone in (pam_permit as sufficient) | critical | [T1556.003](https://attack.mitre.org/techniques/T1556/003/) Modify Authentication Process: Pluggable Authentication Modules |
 
 ## Sensitive paths
 
@@ -74,4 +75,4 @@ ATT&CK version 16. Import [`attack-coverage.json`](attack-coverage.json) into th
 - A technique on a finding means the change is *consistent with* that technique. It doesn't attribute
   the change to an actor.
 
-**31 techniques covered:** T1027.010, T1036.007, T1036.008, T1037.004, T1053.003, T1053.006, T1059.001, T1059.004, T1059.006, T1070.002, T1070.003, T1070.006, T1098.004, T1105, T1136.001, T1222.002, T1496, T1505, T1505.003, T1543.001, T1543.002, T1543.004, T1546, T1546.004, T1547.001, T1548.001, T1548.003, T1554, T1556.003, T1564.001, T1574.006
+**35 techniques covered:** T1027.010, T1036.005, T1036.007, T1036.008, T1037.004, T1053.003, T1053.006, T1059.001, T1059.004, T1059.006, T1070, T1070.002, T1070.003, T1070.004, T1070.006, T1098.004, T1105, T1136.001, T1222.002, T1496, T1505, T1505.003, T1543.001, T1543.002, T1543.004, T1546, T1546.004, T1547.001, T1548.001, T1548.003, T1554, T1556.003, T1564.001, T1574.006, T1620

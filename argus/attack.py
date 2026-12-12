@@ -60,6 +60,10 @@ TECHNIQUES: dict[str, tuple[str, tuple[str, ...]]] = {
     "T1496": ("Resource Hijacking", ("impact",)),
     "T1554": ("Compromise Host Software Binary", ("persistence",)),
     "T1546": ("Event Triggered Execution", ("persistence", "privilege-escalation")),
+    "T1036.005": ("Masquerading: Match Legitimate Resource Name or Location", ("defense-evasion",)),
+    "T1070": ("Indicator Removal", ("defense-evasion",)),
+    "T1070.004": ("Indicator Removal: File Deletion", ("defense-evasion",)),
+    "T1620": ("Reflective Code Loading", ("defense-evasion",)),
 }
 
 

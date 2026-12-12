@@ -17,6 +17,14 @@
       "showSubtechniques": true
     },
     {
+      "techniqueID": "T1036.005",
+      "tactic": "defense-evasion",
+      "score": 2,
+      "comment": "Masquerading: Match Legitimate Resource Name or Location",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
       "techniqueID": "T1036.007",
       "tactic": "defense-evasion",
       "score": 2,
@@ -121,6 +129,14 @@
       "showSubtechniques": true
     },
     {
+      "techniqueID": "T1070",
+      "tactic": "defense-evasion",
+      "score": 1,
+      "comment": "Indicator Removal",
+      "enabled": true,
+      "showSubtechniques": false
+    },
+    {
       "techniqueID": "T1070.002",
       "tactic": "defense-evasion",
       "score": 2,
@@ -133,6 +149,14 @@
       "tactic": "defense-evasion",
       "score": 2,
       "comment": "Indicator Removal: Clear Command History",
+      "enabled": true,
+      "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1070.004",
+      "tactic": "defense-evasion",
+      "score": 1,
+      "comment": "Indicator Removal: File Deletion",
       "enabled": true,
       "showSubtechniques": true
     },
@@ -171,7 +195,7 @@
     {
       "techniqueID": "T1136.001",
       "tactic": "persistence",
-      "score": 1,
+      "score": 2,
       "comment": "Create Account: Local Account",
       "enabled": true,
       "showSubtechniques": true
@@ -227,7 +251,7 @@
     {
       "techniqueID": "T1543.002",
       "tactic": "persistence",
-      "score": 1,
+      "score": 2,
       "comment": "Create or Modify System Process: Systemd Service",
       "enabled": true,
       "showSubtechniques": true
@@ -235,7 +259,7 @@
     {
       "techniqueID": "T1543.002",
       "tactic": "privilege-escalation",
-      "score": 1,
+      "score": 2,
       "comment": "Create or Modify System Process: Systemd Service",
       "enabled": true,
       "showSubtechniques": true
@@ -339,7 +363,7 @@
     {
       "techniqueID": "T1554",
       "tactic": "persistence",
-      "score": 1,
+      "score": 2,
       "comment": "Compromise Host Software Binary",
       "enabled": true,
       "showSubtechniques": false
@@ -347,7 +371,7 @@
     {
       "techniqueID": "T1556.003",
       "tactic": "credential-access",
-      "score": 1,
+      "score": 2,
       "comment": "Modify Authentication Process: Pluggable Authentication Modules",
       "enabled": true,
       "showSubtechniques": true
@@ -355,7 +379,7 @@
     {
       "techniqueID": "T1556.003",
       "tactic": "defense-evasion",
-      "score": 1,
+      "score": 2,
       "comment": "Modify Authentication Process: Pluggable Authentication Modules",
       "enabled": true,
       "showSubtechniques": true
@@ -363,7 +387,7 @@
     {
       "techniqueID": "T1556.003",
       "tactic": "persistence",
-      "score": 1,
+      "score": 2,
       "comment": "Modify Authentication Process: Pluggable Authentication Modules",
       "enabled": true,
       "showSubtechniques": true
@@ -399,6 +423,14 @@
       "comment": "Hijack Execution Flow: Dynamic Linker Hijacking",
       "enabled": true,
       "showSubtechniques": true
+    },
+    {
+      "techniqueID": "T1620",
+      "tactic": "defense-evasion",
+      "score": 1,
+      "comment": "Reflective Code Loading",
+      "enabled": true,
+      "showSubtechniques": false
     }
   ],
   "gradient": {

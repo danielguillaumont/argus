@@ -86,6 +86,12 @@ SIGNATURES: tuple[Signature, ...] = (
         ("T1105", "T1059.004"),
     ),
     Signature("crypto-miner pool URL", "high", re.compile(rb"stratum\+(?:tcp|ssl)://", re.I), ("T1496",)),
+    Signature(
+        "PAM lets anyone in (pam_permit as sufficient)",
+        "critical",
+        re.compile(rb"^[ \t]*auth[ \t]+(?:sufficient|\[success=done[^\]\n]*\])[ \t]+pam_permit\.so", re.M),
+        ("T1556.003",),
+    ),
 )
 
 _BINARY_MAGIC = (
@@ -270,6 +276,10 @@ def rule_techniques() -> list[str]:
     out += ["T1554", "T1546"]
     # Forensic timestamps and log integrity: backdated new file, rewritten log, rewritten history.
     out += ["T1070.006", "T1070.002", "T1070.003"]
+    # argus hunt (argus/hunt.py), no baseline: unowned executable in a system path, rewritten dpkg manifest,
+    # unit starting a program from a writable or hidden directory, extra uid-0 account, processes running
+    # from a deleted file or from memory.
+    out += ["T1036.005", "T1554", "T1070", "T1543.002", "T1136.001", "T1070.004", "T1620", "T1036.005"]
     return out
 
 
