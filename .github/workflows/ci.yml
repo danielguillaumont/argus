@@ -109,6 +109,17 @@ jobs:
           ARGUS_E2E_APT: nginx
         run: python3 tests/system/dpkg_e2e.py
 
+  system-apk:
+    runs-on: ubuntu-latest
+    container: alpine:3.21
+    steps:
+      - uses: actions/checkout@v4
+      - run: apk add -q python3
+      - name: the unit tests on musl and busybox
+        run: python3 -m unittest discover -s tests
+      - name: provenance against the real apk database
+        run: python3 tests/system/apk_e2e.py
+
   system-rpm:
     runs-on: ubuntu-latest
     container: fedora:41
@@ -197,19 +208,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: plant in a running nginx container and hunt it from the host, as root
         run: sudo python3 bench/container.py --out container-ci.json
+      - name: the same on nginx:alpine (apk, musl, busybox)
+        run: sudo python3 bench/container.py --flavor alpine --out container-alpine-ci.json
       - name: every plant at high or worse, the container untouched
         run: |
           python3 - <<'PY'
           import json
-          c = json.load(open("container-ci.json"))
-          a, n = c["argus"], c["n"]
-          assert a["found"] == n, a["severities"]
-          assert a["false_high_count"] <= 2, a["false_high"]
-          assert c["container_untouched"], c["diff_changed_during_hunt"]
-          print(f"container {a['found']}/{n} at high or worse, {a['false_high_count']} other highs; "
-                f"docker diff listed {c['docker_diff']['listed']}/{n} among {c['docker_diff']['lines']} lines")
+          for name in ("container-ci.json", "container-alpine-ci.json"):
+              c = json.load(open(name))
+              a, n = c["argus"], c["n"]
+              assert a["found"] == n, (name, a["severities"])
+              assert a["false_high_count"] <= 2, (name, a["false_high"])
+              assert c["container_untouched"], (name, c["diff_changed_during_hunt"])
+              print(f"{c['image']}: {a['found']}/{n} at high or worse, {a['false_high_count']} other highs; "
+                    f"docker diff listed {c['docker_diff']['listed']}/{n} among {c['docker_diff']['lines']} lines")
           PY
       - uses: actions/upload-artifact@v4
         with:
           name: container-results
-          path: container-ci.json
+          path: container*-ci.json
