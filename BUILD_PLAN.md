@@ -407,6 +407,38 @@ files without a baseline, so the container case is the hunt with a much smaller,
 
 ---
 
+## 3d. Alpine: apk provenance (planned 2026-12-12)
+
+Phase 10 hunts containers, and many containers are Alpine. Without apk, argus can verify no
+package file there: Alpine's binaries are unowned, busybox's 300 applet links unexplained.
+
+### Phase 11: Alpine
+- **Read `/lib/apk/db/installed` directly** (no subprocess, like dpkg, so it works on an image or a
+  container's root). `P`/`V` name the package, `F`/`R` the file, `Z` its checksum: `Q1` + base64
+  SHA-1 (`Q2`, SHA-256, accepted). apk v3 keeps this format.
+- **Symlinks are checked too.** apk records a symlink's checksum as that of its target path, so a
+  package link pointed elsewhere is `critical`. dpkg and rpm can't do this.
+- **busybox applet links** (`/bin/ps -> /bin/busybox`) are made by an install script, not shipped.
+  busybox lists them in `/etc/busybox-paths.d/`, which counts only if a package shipped the list;
+  each must still point at `/bin/busybox`.
+- **Config files:** apk protects `/etc` as a whole, so `etc/` is config, except `etc/init.d`
+  (OpenRC scripts) and `etc/apk`.
+- **Baselines:** each package's database stanza is hashed into the seal, so a checksum rewritten
+  without a version bump is `forged`, as for dpkg's `md5sums`.
+- **Alpine persistence:** `/etc/periodic/*` (busybox crond) and `/etc/local.d/*` (OpenRC) join the
+  path rules. The uid-0 check runs on `/etc/passwd` whether or not a package owns it (Alpine ships it).
+
+**AC:**
+- [ ] A clean `alpine` and `nginx:alpine` hunt has nothing above `low`.
+- [ ] The container benchmark gains an Alpine flavor (`nginx:1.27-alpine`): every plant `high` or
+  worse, at most 2 other highs, `docker diff` unchanged; CI runs it on main and nightly.
+- [ ] Unit tests on a synthetic Alpine root, and a real-apk end-to-end test (`apk add`, a modified
+  binary, a redirected applet link, a rewritten database, `apk del`) in CI on `alpine:3.21`, where
+  the whole unit suite also runs on musl and busybox.
+- [ ] Docs (provenance, hunt, README, site), release v1.3.0.
+
+---
+
 ## 4. Safety rules
 - Attack fixtures are **inert**: short strings that match a signature but don't function
   (no listener, no real C2, unroutable documentation IPs like `198.51.100.0/24`).
