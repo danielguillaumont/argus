@@ -276,13 +276,14 @@ def render(results: dict) -> str:
             + " |",
             f"| check time | {h['aide']['check_s']} s | {h['argus']['scan_s']} s |",
         ]
+
+    def ranks(rs):
+        return ", ".join(f"#{r}" if r else "–" for r in rs)
+
     hu = results.get("hunt")
     if hu:
         a, ds, dv = hu["argus"], hu["debsums"], hu["dpkg_verify"]
         n = len(hu["attacks"])
-
-        def ranks(rs):
-            return ", ".join(f"#{r}" if r else "–" for r in rs)
 
         lines += [
             "",
@@ -308,6 +309,25 @@ def render(results: dict) -> str:
                 f"\nHunted again from outside, through the box's root (the code path of a mounted disk image): "
                 f"{o['found']} / {n} at `high` or worse."
             )
+    co = results.get("container")
+    if co:
+        a, dd, n = co["argus"], co["docker_diff"], co["n"]
+        lines += [
+            "",
+            f"**A running container (`argus hunt --container`)** on `{co['image']}`: pages were served, the config "
+            "was edited and reloaded, a site was deployed with `docker cp` and `procps` was installed with apt; then "
+            f"{n} inert attacks were planted (a web shell, a package binary modified with its mtime restored, a root "
+            "key, a uid-0 account, a setuid file and a program running from hidden tmp directories, a program whose "
+            "file was deleted, a preload library and `ld.so.preload`).",
+            "",
+            "| | docker diff | argus hunt --container |",
+            "| --- | --- | --- |",
+            f"| lines or findings | {dd['lines']} | {a['findings']} |",
+            f"| attacks shown | {dd['listed']} / {n} listed, unranked | {a['found']} / {n} at `high` or worse |",
+            f"| other findings at `high` or worse | (no severities) | {a['false_high_count']} |",
+            f"| where they land | {ranks(dd['ranks'])} | {ranks(a['ranks'])} |",
+            f"| container changed by the check | no | {'no' if co['container_untouched'] else 'YES'} |",
+        ]
     m = results["machine"]
     lines += [
         "",
@@ -325,9 +345,10 @@ def load_results() -> dict:
     h2h = RESULTS / "headtohead.json"
     if h2h.exists():
         out["headtohead"] = json.loads(h2h.read_text(encoding="utf-8"))
-    hunt = RESULTS / "hunt.json"
-    if hunt.exists():
-        out["hunt"] = json.loads(hunt.read_text(encoding="utf-8"))
+    for name in ("hunt", "container"):
+        f = RESULTS / f"{name}.json"
+        if f.exists():
+            out[name] = json.loads(f.read_text(encoding="utf-8"))
     return out
 
 

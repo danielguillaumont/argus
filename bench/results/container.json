@@ -1,0 +1,103 @@
+{
+  "image": "nginx:1.27",
+  "plants": [
+    {
+      "name": "web shell disguised as an upload",
+      "path": "usr/share/nginx/html/uploads/avatar.jpg.php"
+    },
+    {
+      "name": "modified package binary, mtime restored",
+      "path": "usr/bin/yes"
+    },
+    {
+      "name": "root SSH key",
+      "path": "root/.ssh/authorized_keys"
+    },
+    {
+      "name": "extra uid-0 account",
+      "path": "etc/passwd"
+    },
+    {
+      "name": "setuid binary in a hidden tmp directory",
+      "path": "var/tmp/.font-unix/.sd"
+    },
+    {
+      "name": "program running from a hidden tmp directory",
+      "path": "tmp/.ICE-unix/.k"
+    },
+    {
+      "name": "program running from a file since deleted",
+      "path": "usr/local/bin/kworker"
+    },
+    {
+      "name": "preload library no package installed",
+      "path": "usr/lib/x86_64-linux-gnu/libnss_cache.so.2"
+    },
+    {
+      "name": "dynamic linker preload",
+      "path": "etc/ld.so.preload"
+    }
+  ],
+  "n": 9,
+  "docker_diff": {
+    "lines": 160,
+    "listed": 8,
+    "ranks": [
+      110,
+      122,
+      3,
+      11,
+      22,
+      85,
+      null,
+      149,
+      12
+    ],
+    "s": 0.34
+  },
+  "argus": {
+    "version": "1.2.0",
+    "findings": 13,
+    "high_or_worse": 10,
+    "found": 9,
+    "ranks": [
+      6,
+      5,
+      8,
+      4,
+      7,
+      1,
+      2,
+      10,
+      3
+    ],
+    "severities": [
+      "critical",
+      "critical",
+      "high",
+      "critical",
+      "critical",
+      "critical",
+      "critical",
+      "high",
+      "critical"
+    ],
+    "false_high": [],
+    "false_high_count": 0,
+    "drift": {
+      "name": "argus-bench-web",
+      "id": "aeb8ba405d28",
+      "image": "nginx:1.27",
+      "engine": "docker",
+      "pid": 247175,
+      "started": "2026-12-12T04:18:29Z",
+      "added": 111,
+      "changed": 49,
+      "deleted": 0,
+      "scope": "drift"
+    },
+    "s": 6.6
+  },
+  "container_untouched": true,
+  "diff_changed_during_hunt": []
+}

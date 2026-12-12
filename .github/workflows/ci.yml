@@ -188,3 +188,28 @@ jobs:
         with:
           name: hunt-results
           path: hunt-ci.json
+
+  bench-container:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: plant in a running nginx container and hunt it from the host, as root
+        run: sudo python3 bench/container.py --out container-ci.json
+      - name: every plant at high or worse, the container untouched
+        run: |
+          python3 - <<'PY'
+          import json
+          c = json.load(open("container-ci.json"))
+          a, n = c["argus"], c["n"]
+          assert a["found"] == n, a["severities"]
+          assert a["false_high_count"] <= 2, a["false_high"]
+          assert c["container_untouched"], c["diff_changed_during_hunt"]
+          print(f"container {a['found']}/{n} at high or worse, {a['false_high_count']} other highs; "
+                f"docker diff listed {c['docker_diff']['listed']}/{n} among {c['docker_diff']['lines']} lines")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: container-results
+          path: container-ci.json
