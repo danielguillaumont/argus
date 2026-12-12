@@ -3,7 +3,7 @@
 Every other FIM reports an ``apt upgrade`` as 4,000 changed files. argus asks the package
 managers and git first. Each change gets a verdict:
 
-* **explained**: the new content matches a trusted manifest (a dpkg/rpm package, a pip
+* **explained**: the new content matches a trusted manifest (a dpkg/rpm/apk package, a pip
   wheel's RECORD, or the git commit at HEAD). Ordinary churn drops to ``info``. Content
   signatures still apply, so a web shell that arrives in a commit is still critical.
 * **contradicted**: a manifest owns the file and the new content does **not** match it. A
@@ -29,6 +29,8 @@ from pathlib import Path
 
 from ..core import Snapshot
 from ..triage import Finding
+from .apk import DB as APK_DB
+from .apk import Apk
 from .base import Entry
 from .dpkg import ADMIN as DPKG_ADMIN
 from .dpkg import Dpkg
@@ -64,10 +66,11 @@ class Provenance:
         rpm: Rpm | None = None,
         wheels: Wheels | None = None,
         git: Git | None = None,
+        apk: Apk | None = None,
     ) -> None:
         self.root = Path(root)
         self.sysroot = Path(sysroot)
-        self.dpkg, self.rpm, self.wheels, self.git = dpkg, rpm, wheels, git
+        self.dpkg, self.rpm, self.wheels, self.git, self.apk = dpkg, rpm, wheels, git, apk
         try:
             prefix = self.root.resolve().relative_to(self.sysroot.resolve()).as_posix()
             self.sysprefix: str | None = "" if prefix == "." else prefix
@@ -77,14 +80,24 @@ class Provenance:
     @classmethod
     def detect(cls, root: Path, sysroot: Path | str = "/") -> Provenance:
         root, sysroot = Path(root), Path(sysroot)
-        dpkg = rpm = None
+        dpkg = rpm = apk = None
         if not _WINDOWS or sysroot != Path("/"):
             try:
                 dpkg = Dpkg.detect(sysroot)
             except OSError:
                 dpkg = None
-            rpm = Rpm.detect(sysroot) if dpkg is None and not _WINDOWS else None
-        return cls(root, sysroot, dpkg, rpm, Wheels(root), Git.detect(root))
+            if dpkg is None:
+                try:
+                    apk = Apk.detect(sysroot)
+                except OSError:
+                    apk = None
+            rpm = Rpm.detect(sysroot) if dpkg is None and apk is None and not _WINDOWS else None
+        return cls(root, sysroot, dpkg, rpm, Wheels(root), Git.detect(root), apk)
+
+    @property
+    def pkgdbs(self) -> tuple:
+        """The system package databases found, in lookup order."""
+        return tuple(db for db in (self.dpkg, self.rpm, self.apk) if db)
 
     # --- what the baseline remembers -------------------------------------
 
@@ -94,6 +107,8 @@ class Provenance:
             out.append(f"dpkg ({len(self.dpkg.packages)} packages)")
         if self.rpm:
             out.append("rpm")
+        if self.apk:
+            out.append(f"apk ({len(self.apk.packages)} packages)")
         if any("site-packages/" in f or "dist-packages/" in f for f in files):
             out.append("pip RECORD")
         if self.git:
@@ -102,10 +117,9 @@ class Provenance:
 
     def warm(self) -> None:
         """Parse the package databases now, so the first real-time alert isn't the slow one."""
-        for pkgdb in (self.dpkg, self.rpm):
-            if pkgdb:
-                pkgdb.state()
-                pkgdb.lookup("")
+        for pkgdb in self.pkgdbs:
+            pkgdb.state()
+            pkgdb.lookup("")
 
     def _syspath(self, rel: str) -> str | None:
         if self.sysprefix is None:
@@ -115,8 +129,8 @@ class Provenance:
     def lookup(self, rel: str) -> Entry | None:
         syspath = self._syspath(rel)
         if syspath is not None:
-            for pkgdb in (self.dpkg, self.rpm):
-                entry = pkgdb.lookup(syspath) if pkgdb else None
+            for pkgdb in self.pkgdbs:
+                entry = pkgdb.lookup(syspath)
                 if entry:
                     return entry
         if self.wheels:
@@ -128,9 +142,8 @@ class Provenance:
     def state(self, files: Iterable[str] = ()) -> dict:
         """Sealed into the baseline: package versions and manifest hashes, who owned each file, git HEAD."""
         out: dict = {"packages": {}, "owners": {}}
-        for pkgdb in (self.dpkg, self.rpm):
-            if pkgdb:
-                out["packages"].update({f"{pkgdb.name}:{k}": v for k, v in pkgdb.state().items()})
+        for pkgdb in self.pkgdbs:
+            out["packages"].update({f"{pkgdb.name}:{k}": v for k, v in pkgdb.state().items()})
         owners: dict[str, list[str]] = {}
         for rel in files:
             entry = self.lookup(rel)
@@ -145,6 +158,13 @@ class Provenance:
 
     def _matches(self, rel: str, entry: Entry, new: Snapshot) -> bool | None:
         full = self.root / rel
+        if full.is_symlink() and entry.source == "apk" and entry.algo in ("sha1", "sha256"):
+            # apk records a symlink's checksum as that of its target path.
+            try:
+                raw = os.readlink(full).encode("utf-8", "surrogateescape")
+            except OSError:
+                return None
+            return hashlib.new(entry.algo, raw, usedforsecurity=False).hexdigest() == entry.digest
         if full.is_symlink() or entry.algo == "listed":
             # A package's symlinks are vouched for by its file list; a listed path that's a regular file isn't.
             return entry.algo == "listed" and full.is_symlink() or None
@@ -160,6 +180,8 @@ class Provenance:
             return None
         if entry.algo == "md5":
             return hashlib.md5(data, usedforsecurity=False).hexdigest() == entry.digest
+        if entry.algo == "sha1":
+            return hashlib.sha1(data, usedforsecurity=False).hexdigest() == entry.digest
         if entry.algo == "gitblob":
             # A Windows checkout with autocrlf has CRLF on disk and LF in the blob.
             return entry.digest in (_blob_sha(data), _blob_sha(data.replace(b"\r\n", b"\n")))
@@ -168,16 +190,16 @@ class Provenance:
     def _cross_check(self, before: dict, findings: list[Finding]) -> tuple[set[str], set[str]]:
         """Compare package states with the baseline. Returns (changed, forged) package keys."""
         now = {}
-        for pkgdb in (self.dpkg, self.rpm):
-            if pkgdb:
-                now.update({f"{pkgdb.name}:{k}": v for k, v in pkgdb.state().items()})
+        for pkgdb in self.pkgdbs:
+            now.update({f"{pkgdb.name}:{k}": v for k, v in pkgdb.state().items()})
         then = before.get("packages", {})
         changed = {k for k in then.keys() | now.keys() if then.get(k, [None])[0] != now.get(k, [None])[0]}
         forged = {k for k in then.keys() & now.keys() if k not in changed and then[k][1] != now[k][1] and now[k][1]}
         by_path = {f.path: f for f in findings}
         for key in sorted(forged):
-            stem = key.split(":", 1)[1]
-            manifest = self.dpkg.manifest(stem) if self.dpkg else Path("/") / stem
+            source, stem = key.split(":", 1)
+            db = {d.name: d for d in self.pkgdbs}.get(source)
+            manifest = db.manifest(stem) if hasattr(db, "manifest") else Path("/") / stem
             try:
                 rel = manifest.resolve().relative_to(self.root.resolve()).as_posix()
             except ValueError:
@@ -201,6 +223,8 @@ class Provenance:
             return "dpkg"
         if self.rpm and syspath.startswith(_RPM_DBS):
             return "rpm"
+        if self.apk and syspath.startswith(APK_DB.rsplit("/", 1)[0] + "/"):
+            return "apk"
         return None
 
     def apply(self, findings: list[Finding], new: Snapshot, before: dict | None) -> list[Finding]:
@@ -290,9 +314,9 @@ class Provenance:
                 return None
         elif not (m.group(1).startswith("var/") and full.is_file() and full.stat().st_size == 0):
             return None
-        for pkgdb in (self.dpkg, self.rpm):
+        for pkgdb in self.pkgdbs:
             for d in _UNIT_DIRS:
-                entry = pkgdb.lookup(d + unit) if pkgdb else None
+                entry = pkgdb.lookup(d + unit)
                 if entry and f"{entry.source}:{entry.package}" in changed:
                     return entry, unit
         return None
