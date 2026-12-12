@@ -127,7 +127,7 @@ Time-to-alert starts `argus watch --realtime on` (inotify), drops a web shell, a
 alert line on stdout over three trials. These depend on the machine, which the README footnote
 names.
 
-## 4. No baseline: `argus hunt` vs debsums and `dpkg --verify`
+## 5. No baseline: `argus hunt` vs debsums and `dpkg --verify`
 
 `bench/hunt.py` takes a stock `ubuntu:24.04` container that nobody ever baselined:
 
@@ -151,3 +151,40 @@ planted file is below `high`, live or offline, or if more than 3 other findings 
 - A container is not a long-lived server. It has no years of admin history, and Docker's image
   layers stand in for the installer.
 - Method and limits of hunt itself are in [hunt.md](hunt.md).
+
+## 6. Running containers: `argus hunt --container` vs `docker diff`
+
+`bench/container.py` needs a Linux Docker host and root. CI runs it on main, nightly and on demand.
+
+1. **The box:** a running official nginx container, Debian-based (`nginx:1.27`) or, with
+   `--flavor alpine`, `nginx:1.27-alpine` (apk, musl, busybox).
+2. **Normal life:**
+   - pages served
+   - `nginx.conf` edited and reloaded
+   - a site deployed with `docker cp`, replacing the package's default page
+   - `procps` installed with apt or apk inside the container
+3. **The plants**, all inert: the "implants" are copies of `true`, `sleep` or busybox, with
+   documentation-range IPs.
+   - **On both:** a web shell, a root SSH key, an extra uid-0 account, a setuid copy in a hidden
+     tmp directory, a program running from a hidden directory, and a program running from a file
+     since deleted.
+   - **Debian adds:** a package binary modified with its mtime restored, a preload library and
+     `ld.so.preload`.
+   - **Alpine adds:**
+     - busybox itself modified
+     - a busybox applet link (`/bin/netstat`) pointed at the setuid copy
+     - a `/etc/periodic` job
+     - an OpenRC `/etc/local.d` script
+4. **The run:** `docker diff` and `argus hunt --container` on the same container. The script
+   records lines, ranks, high-or-worse noise and time. It compares `docker diff` before and after
+   the hunt, which shows argus changed nothing.
+
+The numbers are in the README, `bench/results/container.json` and `container-alpine.json`.
+`tests/test_bench.py` fails if any plant is below `high`, if more than 2 other findings reach
+`high`, or if the container changed.
+
+**Limits:**
+
+- One image per distro, and a freshly started container rather than one that has run for months.
+- argus reads the container through `/proc/<pid>/root`, so the benchmark runs as root on the
+  host. Method and limits are in [hunt.md](hunt.md#hunting-a-running-container).

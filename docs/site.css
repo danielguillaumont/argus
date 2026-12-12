@@ -242,6 +242,7 @@ td.lose { color: var(--red); }
 .stat b { display: block; font: 600 40px/1 var(--display); color: var(--gold); letter-spacing: -0.01em; }
 .stat > span { display: block; margin-top: 10px; color: var(--muted); font-size: 14.5px; }
 .footnote { margin: 18px 0 0; color: var(--muted); font-size: 14px; }
+.subhead { margin: 56px 0 0; font: 600 26px/1.15 var(--display); }
 
 /* demo */
 .term { margin: 40px 0 0; background: #0f1513; border: 1px solid var(--line-strong); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>argus · A hundred eyes on every file</title>
-<meta name="description" content="argus is an open-source file integrity monitor that ranks every change by how much it looks like an attack, checks it against the package manager, and keeps a sealed record the intruder can't rewrite. Zero dependencies.">
+<meta name="description" content="argus is an open-source file integrity monitor that ranks every change by how much it looks like an attack, checks it against the package manager, and keeps a sealed record the intruder can't rewrite. No baseline? It hunts servers, disk images and running containers, Alpine included. Zero dependencies.">
 <meta property="og:title" content="argus · A hundred eyes on every file">
-<meta property="og:description" content="The file integrity monitor that tells you which changes are an attack. Benchmarked against AIDE, mapped to MITRE ATT&amp;CK, SIEM-ready.">
+<meta property="og:description" content="The file integrity monitor that tells you which changes are an attack, and hunts servers and containers that never had a baseline. Benchmarked, mapped to MITRE ATT&amp;CK, one file.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://danielguillaumont.github.io/argus/">
 <meta property="og:site_name" content="argus">
@@ -72,17 +72,20 @@
       <p class="lede">When someone breaks into a server, they change files: a hidden web shell, a backdoored
       config, their own SSH key, a scrubbed log. Most integrity monitors hand you a list of every change.
       <strong>argus ranks them, so the attack is at the top</strong>, checks each one with the package
-      manager, and keeps a sealed record the intruder can't rewrite.</p>
+      manager, and keeps a sealed record the intruder can't rewrite. <strong>No baseline?</strong> It hunts the
+      box as it is, a disk image, or a running container.</p>
       <div class="cta">
         <a class="btn primary" href="https://github.com/danielguillaumont/argus">View on GitHub
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         <a class="btn" href="#proof">See the proof</a>
+        <a class="btn" href="#hunt">Hunt without a baseline</a>
         <a class="btn" href="#demo">Watch the demo</a>
       </div>
       <ul class="tags" aria-label="Highlights">
         <li>Python · zero dependencies</li>
         <li>MITRE ATT&amp;CK</li>
         <li>SIEM-ready</li>
+        <li>Docker &amp; Alpine</li>
         <li>PCI DSS 11.5.2</li>
       </ul>
     </div>
@@ -250,6 +253,7 @@
     the box's root as you would a mounted image: <span data-bench="hunt.offline.found">11</span>/<span data-bench="hunt.n">11</span>
     at high or worse. <a href="hunt.html">Method and limits</a>.</p>
 
+    <h3 class="subhead reveal">Running containers, Debian or Alpine</h3>
     <div class="table reveal"><table>
       <thead><tr><th>A running nginx container, after a deploy and an apt install</th><th>docker diff</th><th>argus hunt --container</th></tr></thead>
       <tbody>
@@ -335,8 +339,8 @@
         <p>A signed evidence pack mapped to PCI DSS 11.5.2, NIST SI-7 and SOC 2 CC7.1.</p>
         <code>argus evidence /var/www -o evidence.zip</code></article>
       <article class="person"><span class="role">Incident responders</span><q>What did they change, and when?</q>
-        <p>One self-contained HTML report with the reasons, times and ATT&amp;CK technique on every finding.</p>
-        <code>argus peacock /var/www -o report.html</code></article>
+        <p>No baseline needed: one file ranks what no package vouches for, on a server, a disk image or a container.</p>
+        <code>sudo python3 argus.pyz hunt / --since 3d</code></article>
     </div>
   </div>
 </section>
@@ -355,6 +359,8 @@
       <tr><td>Spots faked timestamps and scrubbed logs</td><td class="yes">yes</td><td class="no">raw attributes</td><td class="no">raw attributes</td><td class="no">no</td></tr>
       <tr><td>Baseline the server's root can't forge</td><td class="yes">SSH-signed</td><td class="no">no</td><td class="no">site and local keys</td><td class="no">no</td></tr>
       <tr><td>Tamper-evident history</td><td class="yes">hash-chained journal</td><td class="no">no</td><td class="no">no</td><td class="no">no</td></tr>
+      <tr><td>Works with no baseline</td><td class="yes"><code>argus hunt</code></td><td class="no">no</td><td class="no">no</td><td class="yes">packaged files only</td></tr>
+      <tr><td>Running containers</td><td class="yes">drift since start, image's own packages</td><td class="no">no</td><td class="no">no</td><td class="no">no</td></tr>
       <tr><td>Real-time alerts</td><td class="yes">inotify, <span data-bench="detect.median_s">0.142</span> s</td><td class="no">cron</td><td class="no">cron</td><td class="no">no</td></tr>
       </tbody>
     </table></div>
@@ -384,9 +390,9 @@
       <h2>Engineered like a product, <em>not a weekend script.</em></h2>
     </div>
     <div class="eng reveal">
-      <div><h3>Zero dependencies</h3><p>Python standard library only. Nothing to vet but argus itself.</p></div>
-      <div><h3>Tested on every platform</h3><p>CI on Linux, macOS and Windows across Python 3.10 to 3.13, with a branch-coverage gate.</p></div>
-      <div><h3>Benchmarks in CI</h3><p>The attack corpus re-runs on every change, the AIDE head-to-head on every merge and nightly. A missed attack fails the build.</p></div>
+      <div><h3>Zero dependencies</h3><p>Python standard library only, shipped as one reproducible, attested file. Nothing to vet but argus itself.</p></div>
+      <div><h3>Tested on every platform</h3><p>CI on Linux, macOS and Windows across Python 3.10 to 3.13, with a branch-coverage gate, plus real dpkg, rpm and apk systems.</p></div>
+      <div><h3>Benchmarks in CI</h3><p>The attack corpus re-runs on every change; the AIDE head-to-head, the no-baseline hunt and both container runs on every merge and nightly. A missed attack fails the build.</p></div>
       <div><h3>Every claim checked</h3><p>A test fails if this page or the README quotes a number the benchmarks don't back.</p></div>
       <div><h3>Safe by design</h3><p>argus never modifies, deletes or quarantines what it watches. Test attacks are inert text.</p></div>
       <div><h3>Speaks the standards</h3><p>SARIF, ECS, CEF, Sigma and ATT&amp;CK, so it drops into the tools teams already run.</p></div>
