@@ -1,11 +1,14 @@
-"""Render the attack demo's real, colored terminal output into docs/demo.svg.
+"""Render real, colored argus terminal output into the README's SVG screenshots.
 
-    python tools/render_demo_svg.py
+    python tools/render_demo_svg.py            # docs/demo.svg, from a fresh examples/attack_demo.py run
+    python tools/render_demo_svg.py --hunt     # docs/hunt.svg, from the saved docs/hunt-demo.ansi
 
-Runs examples/attack_demo.py with FORCE_COLOR=1, turns the ANSI colors into SVG text
-spans, and draws a terminal window around them. Rerun it whenever the output changes.
+The demo runs anywhere, so it's re-run each time. The hunt needs a planted Linux box, so its output
+is captured once in bench/hunt.py's container (see docs/hunt-demo.ansi's first line) and rendered
+from the file. Either way the ANSI colors become SVG text spans inside a terminal window.
 """
 
+import argparse
 import os
 import re
 import subprocess
@@ -15,6 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "demo.svg"
+HUNT_IN = ROOT / "docs" / "hunt-demo.ansi"
+HUNT_OUT = ROOT / "docs" / "hunt.svg"
 
 FG = "#d6deda"
 BG = "#0f1513"
@@ -75,7 +80,19 @@ def spans(line: str):
         yield line[pos:], fg, bold, dim, bg
 
 
-def render(text: str) -> str:
+def hunt_capture(path: Path = HUNT_IN) -> str:
+    """The saved hunt transcript, minus its provenance comment and the timeline at the end."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if lines and lines[0].startswith("#"):
+        lines = lines[1:]
+    plain = [SGR.sub("", ln) for ln in lines]
+    cut = next((i for i, ln in enumerate(plain) if ln.strip() == "newest first:"), len(lines))
+    return "\n".join(lines[:cut]).rstrip()
+
+
+def render(
+    text: str, title: str = "argus — attack demo", label: str = "argus triaging a staged web server compromise"
+) -> str:
     lines = text.split("\n")
     cols = max(len(SGR.sub("", line)) for line in lines)
     width = int(cols * CHAR_W + PAD * 2)
@@ -100,14 +117,30 @@ def render(text: str) -> str:
     )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
-        f'role="img" aria-label="argus triaging a staged web server compromise">'
+        f'role="img" aria-label="{escape(label)}">'
         f'<rect width="{width}" height="{height}" rx="10" fill="{BG}"/>{dots}'
-        f'<text x="{width / 2:.0f}" y="24" fill="#7d8a85" font-size="12" text-anchor="middle">argus — attack demo</text>'
+        f'<text x="{width / 2:.0f}" y="24" fill="#7d8a85" font-size="12" text-anchor="middle">{escape(title)}</text>'
         f'<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14">{"".join(body)}</g></svg>\n'
     )
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--hunt", action="store_true", help="render docs/hunt-demo.ansi into docs/hunt.svg")
+    args = p.parse_args(argv)
+    if args.hunt:
+        text = hunt_capture()
+        HUNT_OUT.write_text(
+            render(
+                text,
+                "argus hunt — a planted Ubuntu box that was never baselined",
+                "argus hunt ranking eleven planted attacks on a server with no baseline, critical first",
+            ),
+            encoding="utf-8",
+            newline="\n",
+        )
+        print(f"wrote {HUNT_OUT.relative_to(ROOT)} ({len(text.splitlines())} lines)")
+        return 0
     text = run_demo()
     if "CRITICAL" not in text:
         print("demo output looks wrong:\n" + text, file=sys.stderr)

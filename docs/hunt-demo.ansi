@@ -1,0 +1,72 @@
+# real output: bench/hunt.py's planted ubuntu:24.04 (inert plants), then: sudo argus hunt / --since 2026-12-12T04:00:44Z  (argus 1.1.0, FORCE_COLOR=1). Render: python tools/render_demo_svg.py --hunt
+[1;36margus hunt[0m  /  9509 files, 6045 verified against dpkg (177 packages) (38.7 s)
+       processes: 3 checked
+  [1;41;97m CRITICAL [0m [1m? unowned [0m  etc/ld.so.preload
+                         [2mdynamic linker preload that no package shipped[0m
+                         [35mATT&CK T1574.006[0m
+  [1;41;97m CRITICAL [0m [1m* found   [0m  etc/pam.d/common-auth
+                         [2mcontent matches: PAM lets anyone in (pam_permit as sufficient)[0m
+                         [35mATT&CK T1556.003[0m
+  [1;41;97m CRITICAL [0m [1m? unowned [0m  etc/systemd/system/dbus-org.freedesktop.resolve2.service
+                         [2msystemd service that no package shipped[0m
+                         [2mstarts a program from a world-writable or hidden directory[0m
+                         [35mATT&CK T1543.002[0m
+  [1;41;97m CRITICAL [0m [1m! tampered[0m  usr/bin/passwd
+                         [2mchanged after passwd 1:4.13+dfsg1-4ubuntu3.2 was installed, and that package's manifest was rewritten to match[0m
+                         [35mATT&CK T1554[0m
+  [1;41;97m CRITICAL [0m [1m! tampered[0m  usr/bin/yes
+                         [2mno longer matches package coreutils 9.4-3ubuntu6.3 (dpkg)[0m
+                         [35mATT&CK T1554[0m
+  [1;41;97m CRITICAL [0m [1m? unowned [0m  var/tmp/.font-unix/.sd
+                         [2msetuid/setgid file that no package installed[0m
+                         [2mELF executable in a world-writable or hidden directory[0m
+                         [2mmtime claims 2026-08-25T15:09:03Z but the inode changed at 2026-12-12T04:02:06Z: backdated or copied in with old times[0m
+                         [35mATT&CK T1548.001, T1105, T1070.006[0m
+  [1;41;97m CRITICAL [0m [1m* found   [0m  var/www/html/wp-content/uploads/2026/11/avatar.jpg.php
+                         [2mlooks like a .jpg but executes as .php[0m
+                         [2mcontent matches: command execution from request input[0m
+                         [35mATT&CK T1036.007, T1505.003[0m
+  [1;31m HIGH     [0m [1m? unowned [0m  etc/cron.d/e2scrub-hourly
+                         [2mcron job that no package shipped[0m
+                         [2mchanged inside the incident window (since 2026-12-12T04:00:44Z)[0m
+                         [2mmtime claims 2024-04-08T12:00:00Z but the inode changed at 2026-12-12T04:02:06Z: backdated or copied in with old times[0m
+                         [35mATT&CK T1053.003, T1070.006[0m
+  [1;31m HIGH     [0m [1m? unowned [0m  root/.ssh/authorized_keys
+                         [2mSSH authorized keys (1 key): each one grants login[0m
+                         [2mchanged inside the incident window (since 2026-12-12T04:00:44Z)[0m
+                         [35mATT&CK T1098.004[0m
+  [1;31m HIGH     [0m [1m? unowned [0m  usr/lib/x86_64-linux-gnu/libnss_cache.so.2
+                         [2mELF in a system directory that no package installed[0m
+                         [35mATT&CK T1036.005[0m
+  [1;31m HIGH     [0m [1m! tampered[0m  var/lib/dpkg/info/passwd.md5sums
+                         [2mmanifest of passwd 1:4.13+dfsg1-4ubuntu3.2 rewritten at 2026-12-12T04:02:06Z, after the package was installed[0m
+                         [35mATT&CK T1554, T1070[0m
+  [33m MEDIUM   [0m [1m? unowned [0m  etc/systemd/system/app.service
+                         [2msystemd service that no package shipped[0m
+                         [35mATT&CK T1543.002[0m
+  [33m MEDIUM   [0m [1m? unowned [0m  home/deploy/.ssh/authorized_keys
+                         [2mSSH authorized keys (1 key): each one grants login[0m
+                         [35mATT&CK T1098.004[0m
+  [33m MEDIUM   [0m [1m? unowned [0m  usr/bin/man
+                         [2mreplaces a package file the admin moved aside (dpkg-divert --local)[0m
+                         [2mone of 2286 files copied in with their old timestamps within a minute (an unpacked archive)[0m
+  [33m MEDIUM   [0m [1m? unowned [0m  usr/sbin/initctl
+                         [2mreplaces a package file the admin moved aside (dpkg-divert --local)[0m
+                         [2mone of 2286 files copied in with their old timestamps within a minute (an unpacked archive)[0m
+  [33m MEDIUM   [0m [1m? unowned [0m  var/spool/cron/crontabs/root
+                         [2mcron job that no package shipped[0m
+                         [35mATT&CK T1053.003[0m
+       [1m17 findings[0m, worst: [1;41;97mcritical[0m
+       [2m1 low (edited configs and the like) hidden; --all lists them[0m
+       [2m1 executable under /usr/local and /opt not package-managed (normal)[0m
+       [1mnewest first:[0m
+         [2m2026-12-12 04:02:06[0m  etc/ld.so.preload
+         [2m2026-12-12 04:02:06[0m  usr/lib/x86_64-linux-gnu/libnss_cache.so.2
+         [2m2026-12-12 04:02:06[0m  etc/pam.d/common-auth
+         [2m2026-12-12 04:02:06[0m  etc/cron.d/e2scrub-hourly
+         [2m2026-12-12 04:02:06[0m  etc/systemd/system/dbus-org.freedesktop.resolve2.service
+         [2m2026-12-12 04:02:06[0m  var/tmp/.font-unix/.sd
+         [2m2026-12-12 04:02:06[0m  root/.ssh/authorized_keys
+         [2m2026-12-12 04:02:06[0m  var/www/html/wp-content/uploads/2026/11/avatar.jpg.php
+         [2m2026-12-12 04:02:06[0m  var/lib/dpkg/info/passwd.md5sums
+         [2m2026-12-12 04:02:05[0m  usr/bin/passwd

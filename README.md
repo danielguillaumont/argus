@@ -230,30 +230,9 @@ the box itself can still vouch for, and ranks everything nothing vouches for:
 - **Web shells and reverse shells,** extra uid-0 accounts, and backdated files.
 - **Live processes** running from a deleted file, from memory, or from `/tmp`.
 
-```
-$ sudo argus hunt / --since 2026-12-12T02:51:44Z
-argus hunt  /  9508 files, 6045 verified against dpkg (177 packages) (17.0 s)
-       processes: 3 checked
-   CRITICAL  ? unowned   etc/ld.so.preload
-                         dynamic linker preload that no package shipped
-                         ATT&CK T1574.006
-   CRITICAL  * found     etc/pam.d/common-auth
-                         content matches: PAM lets anyone in (pam_permit as sufficient)
-                         ATT&CK T1556.003
-   CRITICAL  ! tampered  usr/bin/passwd
-                         changed after passwd 1:4.13+dfsg1-4ubuntu3.2 was installed, and that package's
-                         manifest was rewritten to match
-                         ATT&CK T1554
-   ...
-   HIGH      ! tampered  var/lib/dpkg/info/passwd.md5sums
-                         manifest of passwd 1:4.13+dfsg1-4ubuntu3.2 rewritten at 2026-12-12T02:53:05Z,
-                         after the package was installed
-                         ATT&CK T1554, T1070
-   MEDIUM    ? unowned   etc/systemd/system/app.service
-                         systemd service that no package shipped
-   ...
-       17 findings, worst: critical
-```
+![argus hunt on a planted Ubuntu 24.04 box that was never baselined: the ld.so.preload, the PAM bypass, a systemd unit starting a setuid binary from /var/tmp, a trojaned passwd behind a rewritten dpkg manifest, a tampered yes, a web shell in uploads, a backdated cron entry, a root SSH key and a preload library rank critical and high; the admin's own unit and crontab sit at medium](docs/hunt.svg)
+
+Real output from the benchmark's planted box ([capture](docs/hunt-demo.ansi), rendered by [`tools/render_demo_svg.py --hunt`](tools/render_demo_svg.py)).
 
 It writes nothing inside the tree, and it reads a mounted image's own package database
 (`argus hunt /mnt/image`), which is how you beat a rootkit that hides files on the live box.
