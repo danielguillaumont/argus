@@ -38,6 +38,7 @@
     <nav class="nav" aria-label="Sections">
       <a href="#how">How it works</a>
       <a href="#proof">Proof</a>
+      <a href="#hunt">No baseline?</a>
       <a href="#demo">Demo</a>
       <a href="#coverage">ATT&amp;CK</a>
     </nav>
@@ -218,10 +219,43 @@
   </div>
 </section>
 
-<section id="demo" class="band">
+<section id="hunt" class="band">
   <div class="wrap">
     <div class="reveal">
-      <div class="kicker"><span class="greek">δ</span>See it work</div>
+      <div class="kicker"><span class="greek">δ</span>No baseline?</div>
+      <h2>Most breached servers never had a baseline. <em>argus hunts anyway.</em></h2>
+      <p class="sub"><code>argus hunt /</code> needs no history. It asks what the box can still vouch for: every
+      package file against dpkg, rpm, pip or git, every dpkg manifest against the time it was written, and everything
+      no package installed in the places intruders live. Then it ranks what's left.</p>
+    </div>
+
+    <div class="table reveal"><table>
+      <thead><tr><th>Same planted Ubuntu box, never baselined</th><th>debsums -s</th><th>dpkg --verify</th><th>argus hunt</th></tr></thead>
+      <tbody>
+      <tr><td>planted files found (of <span data-bench="hunt.n">11</span>)</td>
+          <td class="mono lose"><span data-bench="hunt.debsums.found">1</span></td>
+          <td class="mono lose"><span data-bench="hunt.dpkg_verify.found">1</span></td>
+          <td class="mono win"><span data-bench="hunt.argus.found">11</span>, all high or worse</td></tr>
+      <tr><td>other findings at high or worse</td><td>no severities</td><td>no severities</td>
+          <td class="mono win"><span data-bench="hunt.argus.false_high_count">0</span></td></tr>
+      <tr><td>time</td>
+          <td class="mono"><span data-bench="hunt.debsums.s">3.2</span> s</td>
+          <td class="mono"><span data-bench="hunt.dpkg_verify.s">0.8</span> s</td>
+          <td class="mono"><span data-bench="hunt.argus.s">15.1</span> s</td></tr>
+      </tbody>
+    </table></div>
+    <p class="footnote">The plants include a trojaned <code>passwd</code> whose dpkg checksum was rewritten to match:
+    both classic checkers agree with the forged manifest. argus spots the rewrite because the manifest's inode changed
+    after the package was installed, and the kernel sets that time, not the attacker. Hunted again from outside, through
+    the box's root as you would a mounted image: <span data-bench="hunt.offline.found">11</span>/<span data-bench="hunt.n">11</span>
+    at high or worse. <a href="hunt.html">Method and limits</a>.</p>
+  </div>
+</section>
+
+<section id="demo">
+  <div class="wrap">
+    <div class="reveal">
+      <div class="kicker"><span class="greek">ε</span>See it work</div>
       <h2>Watch Hermes break in. <em>Ten seconds, no setup.</em></h2>
       <p class="sub"><code>argus demo</code> builds a small website in a throwaway folder, seals it, lets Hermes (our
       attacker) loose, then shows what argus makes of it. Every "attack" is harmless text.</p>
@@ -236,10 +270,10 @@
   </div>
 </section>
 
-<section id="hermes">
+<section id="hermes" class="band">
   <div class="wrap myth">
     <div class="reveal">
-      <div class="kicker"><span class="greek">ε</span>Tamper-proof</div>
+      <div class="kicker"><span class="greek">ζ</span>Tamper-proof</div>
       <h2>In the myth, Hermes put every eye to sleep. <em>Not this time.</em></h2>
       <p>Argus Panoptes was the hundred-eyed giant the goddess Hera set to keep watch. Some of his eyes were always
       open, until Hermes lulled them all to sleep. Attackers do the modern version: they don't fight the monitor,
@@ -263,10 +297,10 @@
   </div>
 </section>
 
-<section id="who" class="band">
+<section id="who">
   <div class="wrap">
     <div class="reveal">
-      <div class="kicker"><span class="greek">ζ</span>Who it's for</div>
+      <div class="kicker"><span class="greek">η</span>Who it's for</div>
       <h2>Built for the people <em>who get the call.</em></h2>
     </div>
     <div class="people reveal">
@@ -286,10 +320,10 @@
   </div>
 </section>
 
-<section id="compare">
+<section id="compare" class="band">
   <div class="wrap">
     <div class="reveal">
-      <div class="kicker"><span class="greek">η</span>How it compares</div>
+      <div class="kicker"><span class="greek">θ</span>How it compares</div>
       <h2>Classic checkers say what changed. <em>argus says whether to worry.</em></h2>
     </div>
     <div class="table compare reveal"><table>
@@ -306,15 +340,15 @@
   </div>
 </section>
 
-<section id="coverage" class="band">
+<section id="coverage">
   <div class="wrap">
     <div class="reveal">
-      <div class="kicker"><span class="greek">θ</span>Coverage</div>
+      <div class="kicker"><span class="greek">ι</span>Coverage</div>
       <h2>Mapped to MITRE ATT&amp;CK, <em>the language SOCs speak.</em></h2>
     </div>
 <!-- coverage:start -->
-<p>31 techniques across 7 tactics. Each one is put on a finding only when the file change is unambiguous evidence of it.</p>
-<div class="coverage"><div class="tactic"><h3>execution</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1053/003/" title="Scheduled Task/Job: Cron">T1053.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/006/" title="Scheduled Task/Job: Systemd Timers">T1053.006</a><a class="chip" href="https://attack.mitre.org/techniques/T1059/001/" title="Command and Scripting Interpreter: PowerShell">T1059.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1059/004/" title="Command and Scripting Interpreter: Unix Shell">T1059.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1059/006/" title="Command and Scripting Interpreter: Python">T1059.006</a></div></div><div class="tactic"><h3>persistence</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1037/004/" title="Boot or Logon Initialization Scripts: RC Scripts">T1037.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/003/" title="Scheduled Task/Job: Cron">T1053.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/006/" title="Scheduled Task/Job: Systemd Timers">T1053.006</a><a class="chip" href="https://attack.mitre.org/techniques/T1098/004/" title="Account Manipulation: SSH Authorized Keys">T1098.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1136/001/" title="Create Account: Local Account">T1136.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1505/" title="Server Software Component">T1505</a><a class="chip" href="https://attack.mitre.org/techniques/T1505/003/" title="Server Software Component: Web Shell">T1505.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/001/" title="Create or Modify System Process: Launch Agent">T1543.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/002/" title="Create or Modify System Process: Systemd Service">T1543.002</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/004/" title="Create or Modify System Process: Launch Daemon">T1543.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1546/" title="Event Triggered Execution">T1546</a><a class="chip" href="https://attack.mitre.org/techniques/T1546/004/" title="Event Triggered Execution: Unix Shell Configuration Modification">T1546.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1547/001/" title="Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder">T1547.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1554/" title="Compromise Host Software Binary">T1554</a><a class="chip" href="https://attack.mitre.org/techniques/T1556/003/" title="Modify Authentication Process: Pluggable Authentication Modules">T1556.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1574/006/" title="Hijack Execution Flow: Dynamic Linker Hijacking">T1574.006</a></div></div><div class="tactic"><h3>privilege escalation</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1037/004/" title="Boot or Logon Initialization Scripts: RC Scripts">T1037.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/003/" title="Scheduled Task/Job: Cron">T1053.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/006/" title="Scheduled Task/Job: Systemd Timers">T1053.006</a><a class="chip" href="https://attack.mitre.org/techniques/T1098/004/" title="Account Manipulation: SSH Authorized Keys">T1098.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/001/" title="Create or Modify System Process: Launch Agent">T1543.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/002/" title="Create or Modify System Process: Systemd Service">T1543.002</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/004/" title="Create or Modify System Process: Launch Daemon">T1543.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1546/" title="Event Triggered Execution">T1546</a><a class="chip" href="https://attack.mitre.org/techniques/T1546/004/" title="Event Triggered Execution: Unix Shell Configuration Modification">T1546.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1547/001/" title="Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder">T1547.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1548/001/" title="Abuse Elevation Control Mechanism: Setuid and Setgid">T1548.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1548/003/" title="Abuse Elevation Control Mechanism: Sudo and Sudo Caching">T1548.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1574/006/" title="Hijack Execution Flow: Dynamic Linker Hijacking">T1574.006</a></div></div><div class="tactic"><h3>defense evasion</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1027/010/" title="Obfuscated Files or Information: Command Obfuscation">T1027.010</a><a class="chip" href="https://attack.mitre.org/techniques/T1036/007/" title="Masquerading: Double File Extension">T1036.007</a><a class="chip" href="https://attack.mitre.org/techniques/T1036/008/" title="Masquerading: Masquerade File Type">T1036.008</a><a class="chip" href="https://attack.mitre.org/techniques/T1070/002/" title="Indicator Removal: Clear Linux or Mac System Logs">T1070.002</a><a class="chip" href="https://attack.mitre.org/techniques/T1070/003/" title="Indicator Removal: Clear Command History">T1070.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1070/006/" title="Indicator Removal: Timestomp">T1070.006</a><a class="chip" href="https://attack.mitre.org/techniques/T1222/002/" title="File and Directory Permissions Modification: Linux and Mac">T1222.002</a><a class="chip" href="https://attack.mitre.org/techniques/T1548/001/" title="Abuse Elevation Control Mechanism: Setuid and Setgid">T1548.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1548/003/" title="Abuse Elevation Control Mechanism: Sudo and Sudo Caching">T1548.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1556/003/" title="Modify Authentication Process: Pluggable Authentication Modules">T1556.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1564/001/" title="Hide Artifacts: Hidden Files and Directories">T1564.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1574/006/" title="Hijack Execution Flow: Dynamic Linker Hijacking">T1574.006</a></div></div><div class="tactic"><h3>credential access</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1556/003/" title="Modify Authentication Process: Pluggable Authentication Modules">T1556.003</a></div></div><div class="tactic"><h3>command and control</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1105/" title="Ingress Tool Transfer">T1105</a></div></div><div class="tactic"><h3>impact</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1496/" title="Resource Hijacking">T1496</a></div></div></div>
+<p>35 techniques across 7 tactics. Each one is put on a finding only when the file change is unambiguous evidence of it.</p>
+<div class="coverage"><div class="tactic"><h3>execution</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1053/003/" title="Scheduled Task/Job: Cron">T1053.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/006/" title="Scheduled Task/Job: Systemd Timers">T1053.006</a><a class="chip" href="https://attack.mitre.org/techniques/T1059/001/" title="Command and Scripting Interpreter: PowerShell">T1059.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1059/004/" title="Command and Scripting Interpreter: Unix Shell">T1059.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1059/006/" title="Command and Scripting Interpreter: Python">T1059.006</a></div></div><div class="tactic"><h3>persistence</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1037/004/" title="Boot or Logon Initialization Scripts: RC Scripts">T1037.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/003/" title="Scheduled Task/Job: Cron">T1053.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/006/" title="Scheduled Task/Job: Systemd Timers">T1053.006</a><a class="chip" href="https://attack.mitre.org/techniques/T1098/004/" title="Account Manipulation: SSH Authorized Keys">T1098.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1136/001/" title="Create Account: Local Account">T1136.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1505/" title="Server Software Component">T1505</a><a class="chip" href="https://attack.mitre.org/techniques/T1505/003/" title="Server Software Component: Web Shell">T1505.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/001/" title="Create or Modify System Process: Launch Agent">T1543.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/002/" title="Create or Modify System Process: Systemd Service">T1543.002</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/004/" title="Create or Modify System Process: Launch Daemon">T1543.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1546/" title="Event Triggered Execution">T1546</a><a class="chip" href="https://attack.mitre.org/techniques/T1546/004/" title="Event Triggered Execution: Unix Shell Configuration Modification">T1546.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1547/001/" title="Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder">T1547.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1554/" title="Compromise Host Software Binary">T1554</a><a class="chip" href="https://attack.mitre.org/techniques/T1556/003/" title="Modify Authentication Process: Pluggable Authentication Modules">T1556.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1574/006/" title="Hijack Execution Flow: Dynamic Linker Hijacking">T1574.006</a></div></div><div class="tactic"><h3>privilege escalation</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1037/004/" title="Boot or Logon Initialization Scripts: RC Scripts">T1037.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/003/" title="Scheduled Task/Job: Cron">T1053.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1053/006/" title="Scheduled Task/Job: Systemd Timers">T1053.006</a><a class="chip" href="https://attack.mitre.org/techniques/T1098/004/" title="Account Manipulation: SSH Authorized Keys">T1098.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/001/" title="Create or Modify System Process: Launch Agent">T1543.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/002/" title="Create or Modify System Process: Systemd Service">T1543.002</a><a class="chip" href="https://attack.mitre.org/techniques/T1543/004/" title="Create or Modify System Process: Launch Daemon">T1543.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1546/" title="Event Triggered Execution">T1546</a><a class="chip" href="https://attack.mitre.org/techniques/T1546/004/" title="Event Triggered Execution: Unix Shell Configuration Modification">T1546.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1547/001/" title="Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder">T1547.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1548/001/" title="Abuse Elevation Control Mechanism: Setuid and Setgid">T1548.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1548/003/" title="Abuse Elevation Control Mechanism: Sudo and Sudo Caching">T1548.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1574/006/" title="Hijack Execution Flow: Dynamic Linker Hijacking">T1574.006</a></div></div><div class="tactic"><h3>defense evasion</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1027/010/" title="Obfuscated Files or Information: Command Obfuscation">T1027.010</a><a class="chip" href="https://attack.mitre.org/techniques/T1036/005/" title="Masquerading: Match Legitimate Resource Name or Location">T1036.005</a><a class="chip" href="https://attack.mitre.org/techniques/T1036/007/" title="Masquerading: Double File Extension">T1036.007</a><a class="chip" href="https://attack.mitre.org/techniques/T1036/008/" title="Masquerading: Masquerade File Type">T1036.008</a><a class="chip" href="https://attack.mitre.org/techniques/T1070/" title="Indicator Removal">T1070</a><a class="chip" href="https://attack.mitre.org/techniques/T1070/002/" title="Indicator Removal: Clear Linux or Mac System Logs">T1070.002</a><a class="chip" href="https://attack.mitre.org/techniques/T1070/003/" title="Indicator Removal: Clear Command History">T1070.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1070/004/" title="Indicator Removal: File Deletion">T1070.004</a><a class="chip" href="https://attack.mitre.org/techniques/T1070/006/" title="Indicator Removal: Timestomp">T1070.006</a><a class="chip" href="https://attack.mitre.org/techniques/T1222/002/" title="File and Directory Permissions Modification: Linux and Mac">T1222.002</a><a class="chip" href="https://attack.mitre.org/techniques/T1548/001/" title="Abuse Elevation Control Mechanism: Setuid and Setgid">T1548.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1548/003/" title="Abuse Elevation Control Mechanism: Sudo and Sudo Caching">T1548.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1556/003/" title="Modify Authentication Process: Pluggable Authentication Modules">T1556.003</a><a class="chip" href="https://attack.mitre.org/techniques/T1564/001/" title="Hide Artifacts: Hidden Files and Directories">T1564.001</a><a class="chip" href="https://attack.mitre.org/techniques/T1574/006/" title="Hijack Execution Flow: Dynamic Linker Hijacking">T1574.006</a><a class="chip" href="https://attack.mitre.org/techniques/T1620/" title="Reflective Code Loading">T1620</a></div></div><div class="tactic"><h3>credential access</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1556/003/" title="Modify Authentication Process: Pluggable Authentication Modules">T1556.003</a></div></div><div class="tactic"><h3>command and control</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1105/" title="Ingress Tool Transfer">T1105</a></div></div><div class="tactic"><h3>impact</h3><div><a class="chip" href="https://attack.mitre.org/techniques/T1496/" title="Resource Hijacking">T1496</a></div></div></div>
 <!-- coverage:end -->
     <p class="footnote">Load <a href="attack-coverage.json">attack-coverage.json</a> into the
     <a href="https://mitre-attack.github.io/attack-navigator/">ATT&amp;CK Navigator</a>, or read
@@ -322,10 +356,10 @@
   </div>
 </section>
 
-<section id="built">
+<section id="built" class="band">
   <div class="wrap">
     <div class="reveal">
-      <div class="kicker"><span class="greek">ι</span>Under the hood</div>
+      <div class="kicker"><span class="greek">κ</span>Under the hood</div>
       <h2>Engineered like a product, <em>not a weekend script.</em></h2>
     </div>
     <div class="eng reveal">
@@ -341,7 +375,7 @@
 
 <section id="start" class="closing">
   <div class="wrap reveal">
-    <div class="kicker" style="justify-content:center"><span class="greek">κ</span>Try it</div>
+    <div class="kicker" style="justify-content:center"><span class="greek">λ</span>Try it</div>
     <h2>Read the code. <em>Run the demo.</em></h2>
     <p class="sub">Two commands and about ten seconds. Nothing outside a temporary folder is touched.</p>
     <pre class="install"><span class="p">$ </span>pip install git+https://github.com/danielguillaumont/argus
