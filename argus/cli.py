@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__, attack, evidence, hunt, journal, peacock, realtime, sarif, siem, sshsig
+from . import __version__, attack, container, evidence, hunt, journal, peacock, realtime, sarif, siem, sshsig
 from .core import DEFAULT_EYES, DEFAULT_IGNORES, Changes, diff, glance, load_ignore_file, snapshot
 from .provenance import Provenance
 from .seal import ArgusError, SealBroken, load_baseline, load_key, save_baseline
@@ -341,14 +341,30 @@ def _since(text: str) -> int:
 def cmd_hunt(args: argparse.Namespace) -> int:
     """No baseline: rank what on this box no package, commit or admin can vouch for."""
     s = _Style(sys.stdout)
-    root = Path(os.path.abspath(args.path))  # not resolve(): /proc/<pid>/root must stay what it says
-    if not root.is_dir():
-        raise ArgusError(f"{args.path} is not a directory")
-    if args.sysroot and not Path(args.sysroot).is_dir():
-        raise ArgusError(f"{args.sysroot} is not a directory")
     ignores = list(hunt.HUNT_IGNORES) + list(args.ignore or [])
-    live = False if args.no_processes else None
-    result = hunt.hunt(root, args.sysroot, args.since, ignores, eyes=args.eyes, live=live)
+    if args.container:
+        if args.path != "/" or args.sysroot:
+            raise ArgusError("--container hunts the container's own filesystem: drop the path and --sysroot")
+        result = container.hunt_container(
+            args.container,
+            engine=args.engine,
+            image_too=args.image_too,
+            since_ns=args.since,
+            ignores=ignores,
+            eyes=args.eyes,
+            processes=not args.no_processes,
+        )
+        root = Path(result.root)
+    else:
+        if args.engine or args.image_too:
+            raise ArgusError("--engine and --image-too go with --container NAME")
+        root = Path(os.path.abspath(args.path))  # not resolve(): /proc/<pid>/root must stay what it says
+        if not root.is_dir():
+            raise ArgusError(f"{args.path} is not a directory")
+        if args.sysroot and not Path(args.sysroot).is_dir():
+            raise ArgusError(f"{args.sysroot} is not a directory")
+        live = False if args.no_processes else None
+        result = hunt.hunt(root, args.sysroot, args.since, ignores, eyes=args.eyes, live=live)
     findings = result.findings
     fmt = _format(args)
 
@@ -359,10 +375,22 @@ def cmd_hunt(args: argparse.Namespace) -> int:
         sys.stdout.flush()
     else:
         what = ", ".join(result.sources) or "no package database"
-        _out(
-            f"{s('1;36', 'argus hunt')}  {result.root}  {_plural(result.files, 'file')}, "
-            f"{result.verified} verified against {what} ({result.elapsed_s:.1f} s)"
-        )
+        if result.container:
+            c = result.container
+            _out(
+                f"{s('1;36', 'argus hunt')}  container {s('1', c['name'])} "
+                f"({c['image']}, {c['engine']} pid {c['pid']}, started {c['started']})"
+            )
+            _out(
+                f"       since it started: {c['added']} added, {c['changed']} changed, {c['deleted']} deleted; "
+                f"{_plural(result.files, 'file')} read, {result.verified} verified against the image's "
+                f"{what} ({result.elapsed_s:.1f} s)"
+            )
+        else:
+            _out(
+                f"{s('1;36', 'argus hunt')}  {result.root}  {_plural(result.files, 'file')}, "
+                f"{result.verified} verified against {what} ({result.elapsed_s:.1f} s)"
+            )
         if result.processes != "not checked":
             _out(f"       processes: {result.processes}")
         _print_errors(result.errors[:10], s)
@@ -881,6 +909,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument(
         "--sysroot", metavar="DIR", help="root of the system whose package database applies (default: auto)"
     )
+    sp.add_argument(
+        "--container",
+        metavar="NAME",
+        help="hunt what changed in this running container since it started (Linux host, as root)",
+    )
+    sp.add_argument("--engine", choices=container.ENGINES, help="with --container: docker or podman (default: auto)")
+    sp.add_argument("--image-too", action="store_true", help="with --container: also hunt the files the image shipped")
     sp.add_argument(
         "--since",
         type=_since,
