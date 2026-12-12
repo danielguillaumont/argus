@@ -81,6 +81,17 @@ class TestPublishedNumbers(unittest.TestCase):
                 value = self.lookup(path)
                 self.assertEqual(shown, str(value), f"{name} shows {shown} for {path}, results say {value}")
 
+    def test_hunt_meets_its_bar(self):
+        """Phase 8: every planted file high or worse, live and from outside; at most 3 other highs."""
+        h = self.saved.get("hunt")
+        if not h:
+            self.skipTest("bench/results/hunt.json not generated yet (bench/hunt.py, in a container)")
+        n = len(h["attacks"])
+        self.assertEqual(h["argus"]["found"], n, h["argus"]["severities"])
+        self.assertEqual(h["offline"]["found"], n, h["offline"]["severities"])
+        self.assertLessEqual(len(h["argus"]["false_high"]), 3, h["argus"]["false_high"])
+        self.assertLessEqual(len(h["argus_no_window"]["false_high"]), 3, h["argus_no_window"]["false_high"])
+
     def test_share_card_draws_the_results(self):
         """The card's race is static, so its bar and pin positions are checked against the ranks too."""
         card = (run.ROOT / "tools" / "social-card.html").read_text(encoding="utf-8")

@@ -276,6 +276,38 @@ def render(results: dict) -> str:
             + " |",
             f"| check time | {h['aide']['check_s']} s | {h['argus']['scan_s']} s |",
         ]
+    hu = results.get("hunt")
+    if hu:
+        a, ds, dv = hu["argus"], hu["debsums"], hu["dpkg_verify"]
+        n = len(hu["attacks"])
+
+        def ranks(rs):
+            return ", ".join(f"#{r}" if r else "–" for r in rs)
+
+        lines += [
+            "",
+            f"**No baseline (`argus hunt`) on {hu['os']}**: nothing was ever sealed. The box got "
+            f"`{' '.join(hu['packages']['before'])}`, a site, an edited conffile, a deploy key, an admin unit and "
+            f"crontab; then the incident window opened, `{' '.join(hu['packages']['during'])}` was installed, and "
+            f"{n} inert attack files were planted (a tampered package binary, a trojaned setuid binary behind a "
+            "rewritten dpkg manifest, a preload library, a web shell, a root key, a setuid file in a hidden tmp "
+            "directory and the unit that starts it, a backdated cron entry, a PAM backdoor).",
+            "",
+            f"| | debsums {ds['version']} | dpkg --verify | argus hunt --since |",
+            "| --- | --- | --- | --- |",
+            f"| lines or findings | {ds['lines']} | {dv['lines']} | {a['findings']} ({a['shown']} above `low`) |",
+            f"| planted files found | {ds['found']} / {n} | {dv['found']} / {n} "
+            f"| {a['found']} / {n} at `high` or worse |",
+            f"| other findings at `high` or worse | (no severities) | (no severities) | {len(a['false_high'])} |",
+            f"| where they land | {ranks(ds['ranks'])} | {ranks(dv['ranks'])} | {ranks(a['ranks'])} |",
+            f"| time | {ds['s']} s | {dv['s']} s | {a['s']} s |",
+        ]
+        if hu.get("offline"):
+            o = hu["offline"]
+            lines.append(
+                f"\nHunted again from outside, through the box's root (the code path of a mounted disk image): "
+                f"{o['found']} / {n} at `high` or worse."
+            )
     m = results["machine"]
     lines += [
         "",
@@ -293,6 +325,9 @@ def load_results() -> dict:
     h2h = RESULTS / "headtohead.json"
     if h2h.exists():
         out["headtohead"] = json.loads(h2h.read_text(encoding="utf-8"))
+    hunt = RESULTS / "hunt.json"
+    if hunt.exists():
+        out["hunt"] = json.loads(hunt.read_text(encoding="utf-8"))
     return out
 
 

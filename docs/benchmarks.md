@@ -126,3 +126,28 @@ rescans skip unchanged files using size, mtime, ctime and inode, and are POSIX-o
 Time-to-alert starts `argus watch --realtime on` (inotify), drops a web shell, and times the
 alert line on stdout over three trials. These depend on the machine, which the README footnote
 names.
+
+## 4. No baseline: `argus hunt` vs debsums and `dpkg --verify`
+
+`bench/hunt.py` takes a stock `ubuntu:24.04` container that nobody ever baselined:
+
+1. **A normal life:** nginx, php-fpm and debsums are installed, a site is deployed, a conffile is
+   edited, and a deploy user, an admin unit and a crontab are added.
+2. **The incident window opens:** `htop` is installed.
+3. **A gap:** 75 seconds pass, so the plants don't share a minute with the package unpack.
+4. **The plants:** 11 inert attack files go in (listed in the script's docstring), including a
+   trojaned setuid binary whose dpkg `md5sums` was rewritten to match it.
+5. **The run:** `debsums -s`, `dpkg --verify` and `argus hunt` run on the same tree. argus runs
+   twice, with `--since` and without it.
+6. **From outside:** a second container that shares the box's PID namespace hunts it again through
+   `/proc/1/root`. That is the mounted-image path: the box's own dpkg database, read from outside.
+
+The numbers are in the README and `bench/results/hunt.json`. `tests/test_bench.py` fails if any
+planted file is below `high`, live or offline, or if more than 3 other findings reach `high`.
+
+**Limits:**
+
+- One distro and one container image.
+- A container is not a long-lived server. It has no years of admin history, and Docker's image
+  layers stand in for the installer.
+- Method and limits of hunt itself are in [hunt.md](hunt.md).

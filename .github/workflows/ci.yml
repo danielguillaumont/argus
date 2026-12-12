@@ -123,3 +123,38 @@ jobs:
         with:
           name: bench-results
           path: "*-ci.json"
+
+  # argus hunt (no baseline) vs debsums and dpkg --verify on a planted Ubuntu box, then the same box hunted
+  # from outside through /proc/1/root (the mounted-image code path). Minutes of apt, so like the AIDE
+  # head-to-head it runs on main, nightly and on demand (ADR 0003). Fails if any planted file is missed.
+  bench-hunt:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: plant and hunt in a throwaway container
+        run: |
+          docker run -d --name huntbench -v "$PWD:/src:ro" ubuntu:24.04 sleep infinity
+          docker exec huntbench sh -c "apt-get update -qq && apt-get install -y -qq python3 >/dev/null && python3 /src/bench/hunt.py --out /tmp/hunt-ci.json"
+          docker cp huntbench:/tmp/hunt-ci.json hunt-ci.json
+      - name: hunt the same box from outside
+        run: |
+          docker run --rm --pid=container:huntbench --cap-add SYS_PTRACE -v "$PWD:/src" python:3.12-slim \
+            python3 /src/bench/hunt.py --offline /proc/1/root --merge /src/hunt-ci.json
+      - name: every planted file at high or worse, live and offline
+        run: |
+          python3 - <<'PY'
+          import json
+          h = json.load(open("hunt-ci.json"))
+          n = len(h["attacks"])
+          assert h["argus"]["found"] == n, h["argus"]
+          assert h["offline"]["found"] == n, h["offline"]
+          assert len(h["argus"]["false_high"]) <= 3, h["argus"]["false_high"]
+          print(f"hunt {h['argus']['found']}/{n} live, {h['offline']['found']}/{n} offline, "
+                f"debsums {h['debsums']['found']}/{n}, dpkg --verify {h['dpkg_verify']['found']}/{n}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hunt-results
+          path: hunt-ci.json

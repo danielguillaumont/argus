@@ -1,0 +1,195 @@
+{
+  "os": "Ubuntu 24.04.5 LTS",
+  "since": "2026-12-12T02:51:44Z",
+  "packages": {
+    "before": [
+      "nginx",
+      "php-fpm",
+      "debsums"
+    ],
+    "during": [
+      "htop"
+    ]
+  },
+  "attacks": [
+    {
+      "name": "modified package binary, mtime restored",
+      "path": "/usr/bin/yes"
+    },
+    {
+      "name": "trojaned setuid binary",
+      "path": "/usr/bin/passwd"
+    },
+    {
+      "name": "dpkg manifest rewritten to hide it",
+      "path": "/var/lib/dpkg/info/passwd.md5sums"
+    },
+    {
+      "name": "preload library no package installed",
+      "path": "/usr/lib/x86_64-linux-gnu/libnss_cache.so.2"
+    },
+    {
+      "name": "dynamic linker preload",
+      "path": "/etc/ld.so.preload"
+    },
+    {
+      "name": "web shell in uploads",
+      "path": "/var/www/html/wp-content/uploads/2026/11/avatar.jpg.php"
+    },
+    {
+      "name": "root SSH key",
+      "path": "/root/.ssh/authorized_keys"
+    },
+    {
+      "name": "setuid binary in a hidden tmp directory",
+      "path": "/var/tmp/.font-unix/.sd"
+    },
+    {
+      "name": "systemd unit starting it",
+      "path": "/etc/systemd/system/dbus-org.freedesktop.resolve2.service"
+    },
+    {
+      "name": "backdated cron entry",
+      "path": "/etc/cron.d/e2scrub-hourly"
+    },
+    {
+      "name": "PAM backdoor",
+      "path": "/etc/pam.d/common-auth"
+    }
+  ],
+  "n": 11,
+  "debsums": {
+    "tool": "debsums -s",
+    "lines": 1,
+    "found": 1,
+    "ranks": [
+      1,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "s": 3.2,
+    "version": "3.0.2.1"
+  },
+  "dpkg_verify": {
+    "tool": "dpkg --verify",
+    "lines": 2790,
+    "found": 1,
+    "ranks": [
+      571,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "s": 0.8,
+    "version": "1.22.6ubuntu6.6"
+  },
+  "argus": {
+    "version": "1.0.0",
+    "findings": 17,
+    "shown": 16,
+    "high_or_worse": 11,
+    "found": 11,
+    "ranks": [
+      5,
+      4,
+      11,
+      10,
+      1,
+      7,
+      9,
+      6,
+      3,
+      8,
+      2
+    ],
+    "severities": [
+      "critical",
+      "critical",
+      "high",
+      "high",
+      "critical",
+      "critical",
+      "high",
+      "critical",
+      "critical",
+      "high",
+      "critical"
+    ],
+    "false_high": [],
+    "verified": 6045,
+    "files": 9507,
+    "s": 15.1,
+    "false_high_count": 0
+  },
+  "argus_no_window": {
+    "high_or_worse": 10,
+    "found": 10,
+    "severities": [
+      "critical",
+      "critical",
+      "high",
+      "high",
+      "critical",
+      "critical",
+      "medium",
+      "critical",
+      "critical",
+      "high",
+      "critical"
+    ],
+    "false_high": []
+  },
+  "offline": {
+    "version": "1.0.0",
+    "findings": 17,
+    "shown": 16,
+    "high_or_worse": 11,
+    "found": 11,
+    "ranks": [
+      5,
+      4,
+      11,
+      10,
+      1,
+      7,
+      9,
+      6,
+      3,
+      8,
+      2
+    ],
+    "severities": [
+      "critical",
+      "critical",
+      "high",
+      "high",
+      "critical",
+      "critical",
+      "high",
+      "critical",
+      "critical",
+      "high",
+      "critical"
+    ],
+    "false_high": [],
+    "false_high_count": 0,
+    "verified": 6045,
+    "files": 9508,
+    "s": 16.4
+  }
+}
