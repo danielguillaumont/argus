@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.1.0
+
+**No baseline? argus hunts anyway.** Most breached servers never had a baseline sealed. argus
+is now a tool you copy onto one and run.
+
+- **`argus hunt [PATH]`**: a ranked sweep of a box nobody baselined. It covers:
+  - package files checked against dpkg, rpm, pip `RECORD` and git
+  - dpkg manifests rewritten after install, caught by their ctime
+  - unowned setuid, system-path and tmp executables
+  - persistence that no package shipped, and a `systemd` unit starting a program from `/tmp`
+  - web shells, a PAM bypass, extra uid-0 accounts and backdated files
+  - live processes running from a deleted file or from memory
+
+  `--since` raises anything unowned that changed inside the incident window. Hunt never writes to
+  the tree. Point it at a mounted image (`argus hunt /mnt/image`) and it uses the image's own
+  package database. Output: text, JSON, ECS, CEF, SARIF and the HTML report. Method and limits
+  are in `docs/hunt.md`.
+- **Measured:**
+  - On a planted Ubuntu 24.04 box that nobody baselined, `argus hunt --since` ranks all 11 planted
+    attacks #1 to #11 with no other high findings. `debsums -s` and `dpkg --verify` find 1 each.
+  - Hunted from outside, through the box's root, it still finds 11/11.
+  - CI reruns this on main and nightly.
+- **`argus.pyz`**: the whole tool in one 71 KB file that runs on any Python 3.10+ with nothing
+  installed:
+  - The build is reproducible: rebuild from the tag and the bytes match.
+  - Each release ships with `SHA256SUMS` and a signed GitHub build-provenance attestation
+    (`gh attestation verify argus.pyz -R danielguillaumont/argus`).
+  - CI runs the file in a bare `ubuntu:24.04` that has only `python3`.
+- **Release workflow**: a pushed tag builds, attests, smoke-tests and publishes. PyPI (`argus-fim`)
+  uses trusted publishing once the owner turns it on (`docs/release.md`).
+- **GitHub Action**: `mode: hunt` (no key, no baseline) and a `since` input.
+- New PAM-bypass signature (`auth sufficient pam_permit.so`, T1556.003). The ATT&CK map adds
+  T1036.005, T1070, T1070.004 and T1620.
+
 ## 1.0.0
 
 argus 1.0 is the build plan finished: provenance, forensic timestamps, real-time watch,

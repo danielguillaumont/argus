@@ -11,6 +11,7 @@
 | 6: Speaks SOC and audit | ✅ 2026-11-29 | #15 | ECS 8.11 + CEF on scan/watch (tamper event included), 6 Sigma rules evaluated against real events, `argus evidence` packs with controls mapping, `verify --evidence` round-trip and tamper tests |
 | 7: See it in 10 seconds | ✅ 2026-11-29 | #16 | `argus demo` in the package (five acts, ~0.7 s with `--fast`), README revamp (mermaid layers, comparison table), `docs/index.html` explainer with tested numbers, v1.0.0 |
 | 8: argus hunt, no baseline needed | ✅ 2026-12-12 | #25 | baseline-free sweep: package files vs dpkg/rpm/pip/git, rewritten dpkg manifests by ctime, unowned setuid/system/tmp executables, persistence, signatures, live processes; benchmark vs debsums and `dpkg --verify` in `bench/results/hunt.json`; unowned persistence starts at medium ([ADR 0004](adr/0004-hunt-persistence-severity.md)); 11/11 planted attacks high or worse live and offline, 0 other highs, vs 1/11 for debsums and `dpkg --verify` |
+| 9: Ship it as a drop-in tool | ✅ 2026-12-12 | #26 | reproducible 71 KB `argus.pyz` (zipfile, not zipapp: [ADR 0005](adr/0005-reproducible-pyz.md)), bare-container smoke test on every PR, tag-driven release with SHA256SUMS and build-provenance attestations verified after upload, action `mode: hunt`, v1.1.0; PyPI skipped until the owner adds the trusted publisher on pypi.org ([docs/release.md](release.md)) |
 
 ## After 1.0
 

@@ -20,10 +20,13 @@ Pure Python standard library. No dependencies. Linux, macOS, Windows.
 **[Latest release](https://github.com/danielguillaumont/argus/releases/latest)**
 
 ```bash
-pip install git+https://github.com/danielguillaumont/argus
-argus demo    # a staged break-in, caught in ~10 seconds
-sudo argus hunt /    # no baseline? hunt the box as it is
+curl -LO https://github.com/danielguillaumont/argus/releases/latest/download/argus.pyz
+python3 argus.pyz demo          # a staged break-in, caught in ~10 seconds
+sudo python3 argus.pyz hunt /   # no baseline? hunt the box as it is
 ```
+
+One 71 KB file that runs on any Python 3.10+ with nothing installed: copy it onto a suspect box
+and go. Every release is reproducible, checksummed and attested ([check a download](docs/release.md)).
 
 ![argus demo: Hermes plants a web shell, a timestomped config, an SSH key, a reverse shell, a scrubbed log and a backdated implant; argus ranks them critical and high above two harmless edits, then refuses a forged baseline with exit 2, and the journal still holds the scan that caught him](docs/demo.svg)
 
@@ -307,11 +310,15 @@ Hunted again from outside, through the box's root (the code path of a mounted di
 
 ## Install
 
-```bash
-pip install git+https://github.com/danielguillaumont/argus
-# or run straight from a checkout:
-python -m argus --help
-```
+| how | command |
+| --- | --- |
+| one file, nothing installed | `curl -LO https://github.com/danielguillaumont/argus/releases/latest/download/argus.pyz` then `python3 argus.pyz --help` |
+| pip | `pip install git+https://github.com/danielguillaumont/argus` (PyPI as `argus-fim` once publishing is on: [docs/release.md](docs/release.md)) |
+| from a checkout | `python -m argus --help` |
+
+Every `argus` command below works the same as `python3 argus.pyz`. To check a download before
+you trust it on a breached box, run `gh attestation verify argus.pyz -R danielguillaumont/argus`,
+or rebuild it from the tag and compare: [docs/release.md](docs/release.md).
 
 ## Commands
 
@@ -410,13 +417,13 @@ Fail a pipeline if anything touches your build output after it was produced:
 
 ```yaml
 - run: make build
-- uses: danielguillaumont/argus@v0.3.1
+- uses: danielguillaumont/argus@v1.1.0
   with:
     path: dist
     init: "true"           # seal dist/ right here...
     key: ${{ secrets.ARGUS_KEY }}
 - run: ./sign-and-upload.sh   # ...then make sure nothing after this mutates it
-- uses: danielguillaumont/argus@v0.3.1
+- uses: danielguillaumont/argus@v1.1.0
   id: argus
   with:
     path: dist
@@ -430,6 +437,18 @@ Fail a pipeline if anything touches your build output after it was produced:
 
 The action exposes `outputs.worst` and writes `argus-report.html` (ready to
 upload as an artifact) and `argus.sarif`.
+
+`mode: hunt` needs no baseline and no key. It is useful on a self-hosted runner you suspect, or
+on a build output you never sealed:
+
+```yaml
+- uses: danielguillaumont/argus@v1.1.0
+  with:
+    mode: hunt
+    path: /            # or a directory; a git checkout is checked against its commit
+    since: 2026-12-01  # optional: raise anything unowned that changed after this
+    fail-on: high      # hunt lists low and medium findings for review; fail on the real ones
+```
 
 ### SIEM: ECS, CEF and Sigma
 
